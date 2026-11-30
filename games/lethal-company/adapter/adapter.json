@@ -5,6 +5,8 @@
   "requires": [
     "APLC.APLCNetworking::Instance",
     "APLC.APLCNetworking::SendConnection",
+    "APLC.APLCNetworking::SendConnectionServerRpc",
+    "APLC.APLCNetworking::SendConnectionClientRpc",
     "APLC.ChatHandler::SetConnectionInfo",
     "APLC.ConnectionInfo::.ctor",
     "APLC.MwState::.ctor",

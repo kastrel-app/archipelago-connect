@@ -51,6 +51,12 @@ namespace Kastrel.Connect
         public string Game = "";
         /// <summary>"host" or "join".</summary>
         public string Role = "";
+        /// <summary>
+        /// Where the multiworld itself is, if Kastrel said so (empty otherwise). For handing the
+        /// connection on to players who do not use Kastrel; never connect to it yourself.
+        /// </summary>
+        public string ServerHost = "";
+        public int ServerPort;
         /// <summary>The file this was read from.</summary>
         public string File = "";
 
@@ -134,6 +140,9 @@ namespace Kastrel.Connect
             c.Password = Str(values, "password");
             c.Game = Str(values, "game");
             c.Role = Str(values, "role");
+            c.ServerHost = Str(values, "serverHost");
+            c.ServerPort = Int(values, "serverPort");
+            if (c.ServerPort <= 0 || c.ServerPort > 65535) { c.ServerHost = ""; c.ServerPort = 0; }
             if (c.Protocol != Protocol || c.Host.Length == 0 || c.Port <= 0 || c.Port > 65535) return null;
             return c;
         }

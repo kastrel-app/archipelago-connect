@@ -29,6 +29,7 @@ Before it starts a profile with Archipelago on, Kastrel writes this file into th
 | `password` | Usually missing or empty. Pass it along as it is. |
 | `game` | The Archipelago game name. |
 | `role` | `host` or `join`, for information. Kastrel only writes the file when this game should connect: in games where only the host connects to the multiworld, a player who joins gets no file. |
+| `serverHost`, `serverPort` | Optional: where the multiworld itself is. Only for handing the connection on to players who do not use Kastrel (some mods send the host's connection to everyone); never connect to it yourself. |
 
 Fields may be added later without changing `protocol`. Ignore fields you do not know.
 

@@ -1,9 +1,13 @@
 // Connects APLC (Lethal Company) to the multiworld Kastrel set, without typing /connect.
 //
-// Only the host connects; APLC hands the connection to the other players itself.
+// The host connects; APLC then sends the host's connection to every other player, and each of
+// them connects to the same slot.
 // - Right before the terminal starts, a save that already belongs to this slot is pointed at
 //   Kastrel's proxy. APLC then reconnects that save on its own, as it always does.
 // - Shortly after, a new save (or one still on day 0) gets connected like `/connect` would.
+// - The host's connection is Kastrel's proxy on the host's computer, of no use to anyone else.
+//   On the host the address handed on becomes the real server (for players without Kastrel);
+//   a player with Kastrel takes their own proxy instead of whatever arrives.
 using System;
 using BepInEx;
 using HarmonyLib;
@@ -27,22 +31,55 @@ namespace Kastrel.Connect.APLC
                 Logger.LogInfo("Not started by Kastrel with Archipelago on. Nothing to do.");
                 return;
             }
-            if (!c.IsHost)
-            {
-                Logger.LogInfo("Joining another player's game. The host connects to the multiworld.");
-                return;
-            }
             target = c;
+            var harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
             var start = AccessTools.Method("Terminal:Start");
             if (start == null)
-            {
                 Logger.LogWarning("Terminal.Start not found. Connect in the game as usual.");
-                return;
-            }
-            new Harmony(MyPluginInfo.PLUGIN_GUID).Patch(start,
-                prefix: new HarmonyMethod(typeof(Adapter), nameof(Before)),
-                postfix: new HarmonyMethod(typeof(Adapter), nameof(After)));
-            Logger.LogInfo("Ready to connect through " + c.Host + ":" + c.Port + " as " + c.Slot + ".");
+            else
+                harmony.Patch(start,
+                    prefix: new HarmonyMethod(typeof(Adapter), nameof(Before)),
+                    postfix: new HarmonyMethod(typeof(Adapter), nameof(After)));
+            Patch(harmony, "APLC.APLCNetworking:SendConnectionServerRpc", nameof(HandOn));
+            Patch(harmony, "APLC.APLCNetworking:SendConnectionClientRpc", nameof(Receive));
+            Logger.LogInfo("Ready to connect through " + c.Host + ":" + c.Port + " as " + c.Slot + " (" + c.Role + ").");
+        }
+
+        void Patch(Harmony harmony, string method, string prefix)
+        {
+            var m = AccessTools.Method(method);
+            if (m == null) Logger.LogWarning(method + " not found; other players may not get a working connection.");
+            else harmony.Patch(m, prefix: new HarmonyMethod(typeof(Adapter), prefix));
+        }
+
+        static bool IsServer(object networking)
+        {
+            try { return (bool)Ref.Get(networking, "IsServer"); }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>
+        /// On the host, before the connection goes out to everyone: Kastrel's proxy only exists on
+        /// this computer, so the others get the real server (without the password; the proxy adds
+        /// that for this computer only).
+        /// </summary>
+        static void HandOn(object __instance, ref string url, ref int port)
+        {
+            if (target == null || target.ServerHost.Length == 0 || !IsServer(__instance)) return;
+            if (url != target.Host || port != target.Port) return;
+            url = target.ServerHost;
+            port = target.ServerPort;
+            self.Logger.LogInfo("Other players get the connection to " + url + ":" + port + ".");
+        }
+
+        /// <summary>On another player's computer: connect through this computer's own proxy.</summary>
+        static void Receive(object __instance, ref string url, ref int port, ref string password)
+        {
+            if (target == null || IsServer(__instance)) return;
+            self.Logger.LogInfo("The host sent " + url + ":" + port + "; connecting through Kastrel at " + target.Host + ":" + target.Port + " instead.");
+            url = target.Host;
+            port = target.Port;
+            password = target.Password;
         }
 
         static string Save()

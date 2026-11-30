@@ -26,6 +26,11 @@ static class Program
 
         Check("byte order mark and unknown fields are fine",
             KastrelConnect.Parse("\uFEFF{\"protocol\":1,\"host\":\"h\",\"port\":1,\"extra\":{\"a\":[1,2,{\"b\":null}]},\"flag\":true}") != null);
+        Check("no real server unless given", c != null && c.ServerHost == "" && c.ServerPort == 0);
+        var withServer = KastrelConnect.Parse("{\"protocol\":1,\"host\":\"127.0.0.1\",\"port\":1,\"serverHost\":\"archipelago.gg\",\"serverPort\":38281}");
+        Check("real server", withServer != null && withServer.ServerHost == "archipelago.gg" && withServer.ServerPort == 38281);
+        var badServer = KastrelConnect.Parse("{\"protocol\":1,\"host\":\"127.0.0.1\",\"port\":1,\"serverHost\":\"x\",\"serverPort\":0}");
+        Check("a real server without port is dropped", badServer != null && badServer.ServerHost == "");
         Check("join role", KastrelConnect.Parse("{\"protocol\":1,\"host\":\"h\",\"port\":1,\"role\":\"join\"}").IsHost == false);
         Check("newer protocol is refused", KastrelConnect.Parse(good.Replace("\"protocol\": 1", "\"protocol\": 2")) == null);
         Check("missing protocol is refused", KastrelConnect.Parse("{\"host\":\"h\",\"port\":1}") == null);

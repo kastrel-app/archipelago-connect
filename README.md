@@ -33,7 +33,7 @@ A mod that supports the protocol itself needs no adapter: leave `companions` emp
 |---|---|
 | `archipelagoGame` | The game's name as Archipelago spells it. |
 | `mod` | The Archipelago mod on Thunderstore, `Namespace-Name`. |
-| `hostOnly` | Only the host connects to the multiworld; other players join the host's game. |
+| `hostOnly` | Only the host's game connects to the multiworld; the others get everything through the host. `false` when every player connects, even if the host hands out the connection (APLC). |
 | `companions` | Installed with the mod: `{ "source": "kastrel", "path": "adapter" }` for one of ours, `{ "source": "thunderstore", "package": "Namespace-Name" }` for any other. |
 
 ## Building
