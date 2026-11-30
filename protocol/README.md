@@ -28,7 +28,7 @@ Before it starts a profile with Archipelago on, Kastrel writes this file into th
 | `slot` | The player's slot name. Use it where the mod needs one, for example to name a save. |
 | `password` | Usually missing or empty. Pass it along as it is. |
 | `game` | The Archipelago game name. |
-| `role` | `host` or `join`. In games where only the host connects to the multiworld, a mod does nothing for `join`. |
+| `role` | `host` or `join`, for information. Kastrel only writes the file when this game should connect: in games where only the host connects to the multiworld, a player who joins gets no file. |
 
 Fields may be added later without changing `protocol`. Ignore fields you do not know.
 
@@ -57,7 +57,7 @@ Kastrel cannot reliably hand environment variables or arguments to a game: Steam
 using Kastrel.Connect;
 
 KastrelConnection c;
-if (KastrelConnect.TryGet(out c) && c.IsHost && c.IsReachable(500))
+if (KastrelConnect.TryGet(out c) && c.IsReachable(500))
 {
     // connect to c.Host, c.Port with slot c.Slot and password c.Password
 }

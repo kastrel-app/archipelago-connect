@@ -404,7 +404,7 @@ static class Program
                     {
                         self = this;
                         KastrelConnection c;
-                        if (!KastrelConnect.TryGet(out c) || !c.IsHost) return;
+                        if (!KastrelConnect.TryGet(out c)) return;
                         target = c;
                         var trigger = AccessTools.Method("TODO.Type:Method");
                         if (trigger == null)
