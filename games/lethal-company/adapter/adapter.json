@@ -1,0 +1,13 @@
+{
+  "name": "APLC_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects APLC to the Archipelago room set in Kastrel, without typing /connect.",
+  "requires": [
+    "APLC.APLCNetworking::Instance",
+    "APLC.APLCNetworking::SendConnection",
+    "APLC.ChatHandler::SetConnectionInfo",
+    "APLC.ConnectionInfo::.ctor",
+    "APLC.MwState::.ctor",
+    "APLC.MultiworldHandler::Instance"
+  ]
+}

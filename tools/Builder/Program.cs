@@ -1,0 +1,450 @@
+// dotnet run --project tools/Builder -- build [--published <index.json>] [--base-url <url>]
+//     Runs the library checks, builds every adapter, checks it against the newest version of its
+//     Archipelago mod and writes dist/ with the packages and index.json. Exit code 1 when anything
+//     failed; the index then keeps the published package of what failed.
+//
+// dotnet run --project tools/Builder -- new <community> <Namespace-ModName>
+//     Starts a game entry with an adapter skeleton.
+using System.IO.Compression;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+static class Program
+{
+    const string DefaultBaseUrl = "https://github.com/kastrel-app/archipelago-connect/releases/download/packages";
+    const string Website = "https://github.com/kastrel-app/archipelago-connect";
+    static readonly Regex PackageName = new("^[A-Za-z0-9_]+$");
+    static readonly Regex Version = new(@"^\d+\.\d+\.\d+$");
+    static readonly Regex ModId = new("^[A-Za-z0-9_]+-[A-Za-z0-9_]+$");
+    static readonly Regex Community = new("^[a-z0-9-]+$");
+
+    static async Task<int> Main(string[] args)
+    {
+        var root = FindRoot();
+        var command = args.Length > 0 && !args[0].StartsWith("--") ? args[0] : "build";
+        try
+        {
+            switch (command)
+            {
+                case "build":
+                    return await Build(root, Option(args, "--published"), Option(args, "--base-url") ?? DefaultBaseUrl);
+                case "new":
+                    if (args.Length != 3) throw new Problem("usage: new <community> <Namespace-ModName>");
+                    New(root, args[1], args[2]);
+                    return 0;
+                default:
+                    throw new Problem("unknown command " + command);
+            }
+        }
+        catch (Problem p)
+        {
+            Console.Error.WriteLine(p.Message);
+            return 2;
+        }
+    }
+
+    sealed class Problem(string message) : Exception(message);
+
+    static string? Option(string[] args, string name)
+    {
+        var i = Array.IndexOf(args, name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+
+    static string FindRoot()
+    {
+        for (var d = new DirectoryInfo(Environment.CurrentDirectory); d != null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "games")) && Directory.Exists(Path.Combine(d.FullName, "lib"))) return d.FullName;
+        throw new Problem("run this inside the archipelago-connect repository");
+    }
+
+    // ------------------------------------------------------------------------------------- build
+
+    static async Task<int> Build(string root, string? publishedFile, string baseUrl)
+    {
+        // what is out already, by package name: a published version is never built again
+        var published = new Dictionary<string, JsonObject>();
+        var publishedGames = new Dictionary<string, JsonObject>();
+        if (publishedFile != null && File.Exists(publishedFile))
+        {
+            var old = JsonNode.Parse(File.ReadAllText(publishedFile))!;
+            foreach (var game in old["games"]!.AsObject())
+            {
+                publishedGames[game.Key] = game.Value!.AsObject();
+                foreach (var c in game.Value!["companions"]!.AsArray())
+                    if ((string?)c!["source"] == "kastrel") published[(string)c["name"]!] = c.AsObject();
+            }
+        }
+
+        var dist = Path.Combine(root, "dist");
+        if (Directory.Exists(dist)) Directory.Delete(dist, true);
+        Directory.CreateDirectory(dist);
+        var problems = new List<string>();
+
+        Section("Library");
+        try
+        {
+            Run(root, "dotnet", "run --project lib/tests -c Release");
+            Run(root, "dotnet", "build lib/net35 -c Release");
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("FAILED library: " + e.Message);
+            return 1;
+        }
+
+        using var http = new HttpClient();
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("kastrel-archipelago-connect-build/1");
+        var games = new JsonObject();
+        foreach (var dir in Directory.GetDirectories(Path.Combine(root, "games")).OrderBy(d => d, StringComparer.Ordinal))
+        {
+            var community = Path.GetFileName(dir);
+            Section(community);
+            try
+            {
+                games[community] = await BuildGame(root, dir, community, http, published, baseUrl, dist, problems);
+            }
+            catch (Exception e)
+            {
+                problems.Add(community + ": " + e.Message);
+                Console.WriteLine("FAILED: " + e.Message);
+                // e.g. Thunderstore unreachable: what is published stays as it is
+                if (publishedGames.TryGetValue(community, out var keep))
+                {
+                    Console.WriteLine("keeping the published entry");
+                    games[community] = keep.DeepClone();
+                }
+            }
+        }
+
+        var index = new JsonObject { ["format"] = 1, ["games"] = games };
+        var text = index.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n") + "\n";
+        File.WriteAllText(Path.Combine(dist, "index.json"), text);
+
+        Section("Result");
+        foreach (var f in Directory.GetFiles(dist).OrderBy(f => f)) Console.WriteLine("dist/" + Path.GetFileName(f));
+        foreach (var p in problems) Console.WriteLine("FAILED " + p);
+        return problems.Count == 0 ? 0 : 1;
+    }
+
+    static async Task<JsonObject> BuildGame(string root, string dir, string community, HttpClient http,
+        Dictionary<string, JsonObject> published, string baseUrl, string dist, List<string> problems)
+    {
+        if (!Community.IsMatch(community)) throw new Exception("folder name must be the Thunderstore community, e.g. lethal-company");
+        var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "manifest.json")))!.AsObject();
+        var apGame = (string?)manifest["archipelagoGame"] ?? throw new Exception("manifest.json: archipelagoGame missing");
+        var mod = (string?)manifest["mod"] ?? throw new Exception("manifest.json: mod missing");
+        if (!ModId.IsMatch(mod)) throw new Exception("manifest.json: mod must be Namespace-Name");
+        var hostOnly = (bool?)manifest["hostOnly"] ?? false;
+
+        var (modVersion, modDir) = await FetchMod(http, mod, Path.Combine(root, "refs", community));
+        Console.WriteLine("checking against " + mod + " " + modVersion);
+
+        var companions = new JsonArray();
+        foreach (var node in manifest["companions"]?.AsArray() ?? new JsonArray())
+        {
+            var c = node!.AsObject();
+            switch ((string?)c["source"])
+            {
+                case "thunderstore":
+                    var package = (string?)c["package"] ?? throw new Exception("companion without package");
+                    if (!ModId.IsMatch(package)) throw new Exception("companion package must be Namespace-Name");
+                    companions.Add(new JsonObject { ["source"] = "thunderstore", ["package"] = package });
+                    break;
+                case "kastrel":
+                    var path = (string?)c["path"] ?? throw new Exception("companion without path");
+                    var adapterDir = Path.GetFullPath(Path.Combine(dir, path));
+                    string? name = null;
+                    try
+                    {
+                        var (entry, packageName) = BuildAdapter(root, adapterDir, community, modDir, modVersion, published, baseUrl, dist);
+                        name = packageName;
+                        companions.Add(entry);
+                    }
+                    catch (Exception e)
+                    {
+                        problems.Add(community + "/" + path + ": " + e.Message);
+                        Console.WriteLine("FAILED: " + e.Message);
+                        name ??= TryName(adapterDir);
+                        if (name != null && published.TryGetValue(name, out var keep))
+                        {
+                            Console.WriteLine("keeping the published " + name + " " + keep["version"]);
+                            companions.Add(keep.DeepClone());
+                        }
+                    }
+                    break;
+                default:
+                    throw new Exception("companion source must be kastrel or thunderstore");
+            }
+        }
+        return new JsonObject
+        {
+            ["archipelagoGame"] = apGame,
+            ["mod"] = mod,
+            ["hostOnly"] = hostOnly,
+            ["modVersion"] = modVersion,
+            ["companions"] = companions,
+        };
+    }
+
+    static string? TryName(string adapterDir)
+    {
+        try { return "Kastrel-" + (string?)JsonNode.Parse(File.ReadAllText(Path.Combine(adapterDir, "adapter.json")))!["name"]; }
+        catch (Exception) { return null; }
+    }
+
+    static (JsonObject Entry, string Name) BuildAdapter(string root, string dir, string community, string modDir, string modVersion,
+        Dictionary<string, JsonObject> published, string baseUrl, string dist)
+    {
+        var a = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "adapter.json")))!.AsObject();
+        var name = (string?)a["name"] ?? throw new Exception("adapter.json: name missing");
+        var version = (string?)a["version"] ?? throw new Exception("adapter.json: version missing");
+        var description = (string?)a["description"] ?? "";
+        if (!PackageName.IsMatch(name)) throw new Exception("adapter.json: name may only use letters, digits and _");
+        if (!Version.IsMatch(version)) throw new Exception("adapter.json: version must be X.Y.Z");
+        if (description.Length > 250) throw new Exception("adapter.json: description longer than 250 characters");
+        var full = "Kastrel-" + name;
+        var requires = a["requires"]?.AsArray().Select(r => (string)r!).ToList() ?? new List<string>();
+
+        var output = Path.Combine(root, "build", community, Path.GetFileName(dir));
+        if (Directory.Exists(output)) Directory.Delete(output, true);
+        Run(root, "dotnet", $"build \"{dir}\" -c Release -o \"{output}\"");
+        var dll = Path.Combine(output, "Kastrel." + name + ".dll");
+        if (!File.Exists(dll)) throw new Exception("build produced no " + Path.GetFileName(dll));
+
+        var missing = MemberCheck(requires, modDir);
+        if (missing.Count > 0) throw new Exception("version " + modVersion + " of the mod lacks " + string.Join(", ", missing));
+        Console.WriteLine(full + ": all " + requires.Count + " names found");
+
+        if (published.TryGetValue(full, out var old) && (string?)old["version"] == version)
+        {
+            Console.WriteLine(full + " " + version + " is published already; raise the version to publish a change");
+            var keep = old.DeepClone().AsObject();
+            keep["modVersion"] = modVersion;
+            return (keep, full);
+        }
+
+        var file = full + "-" + version + ".zip";
+        var zipPath = Path.Combine(dist, file);
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            var thunderstore = new JsonObject
+            {
+                ["name"] = name,
+                ["version_number"] = version,
+                ["website_url"] = Website,
+                ["description"] = description,
+                ["dependencies"] = new JsonArray(),
+            };
+            Entry(zip, "manifest.json", thunderstore.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            Entry(zip, "README.md", "# " + name.Replace('_', ' ') + "\n\n" + description + "\n\nInstalled by Kastrel for Archipelago profiles. Without Kastrel it does nothing.\nSource: " + Website + "\n");
+            zip.CreateEntryFromFile(Path.Combine(root, "kit", "icon.png"), "icon.png");
+            zip.CreateEntryFromFile(dll, Path.GetFileName(dll));
+        }
+        var sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zipPath))).ToLowerInvariant();
+        Console.WriteLine("packed " + file);
+        return (new JsonObject
+        {
+            ["source"] = "kastrel",
+            ["name"] = full,
+            ["version"] = version,
+            ["url"] = baseUrl.TrimEnd('/') + "/" + file,
+            ["sha256"] = sha,
+            ["modVersion"] = modVersion,
+        }, full);
+    }
+
+    static void Entry(ZipArchive zip, string name, string text)
+    {
+        using var w = new StreamWriter(zip.CreateEntry(name).Open());
+        w.Write(text);
+    }
+
+    /// <summary>Downloads the newest version of a Thunderstore package (once) and returns its version and folder.</summary>
+    static async Task<(string Version, string Dir)> FetchMod(HttpClient http, string mod, string refs)
+    {
+        var dash = mod.IndexOf('-');
+        var info = JsonNode.Parse(await http.GetStringAsync($"https://thunderstore.io/api/experimental/package/{mod[..dash]}/{mod[(dash + 1)..]}/"))!;
+        var latest = info["latest"]!;
+        var version = (string)latest["version_number"]!;
+        var dir = Path.Combine(refs, mod + "-" + version);
+        if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) return (version, dir);
+        if (Directory.Exists(refs)) Directory.Delete(refs, true);
+        Directory.CreateDirectory(dir);
+        var bytes = await http.GetByteArrayAsync((string)latest["download_url"]!);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        zip.ExtractToDirectory(dir);
+        return (version, dir);
+    }
+
+    // ------------------------------------------------------------------------------ member check
+
+    /// <summary>
+    /// The entries of `requires` ("Namespace.Type::Member", ".ctor" for constructors) that no DLL in
+    /// <paramref name="dir"/> declares on the type or one of its base types. Reads metadata only.
+    /// </summary>
+    internal static List<string> MemberCheck(List<string> requires, string dir)
+    {
+        var types = new Dictionary<string, (HashSet<string> Members, string? Base)>();
+        foreach (var dll in Directory.EnumerateFiles(dir, "*.dll", SearchOption.AllDirectories))
+        {
+            try
+            {
+                using var stream = File.OpenRead(dll);
+                using var pe = new PEReader(stream);
+                if (!pe.HasMetadata) continue;
+                var md = pe.GetMetadataReader();
+                foreach (var h in md.TypeDefinitions)
+                {
+                    var t = md.GetTypeDefinition(h);
+                    var members = new HashSet<string>();
+                    foreach (var m in t.GetMethods()) members.Add(md.GetString(md.GetMethodDefinition(m).Name));
+                    foreach (var f in t.GetFields()) members.Add(md.GetString(md.GetFieldDefinition(f).Name));
+                    foreach (var p in t.GetProperties()) members.Add(md.GetString(md.GetPropertyDefinition(p).Name));
+                    foreach (var e in t.GetEvents()) members.Add(md.GetString(md.GetEventDefinition(e).Name));
+                    types.TryAdd(FullName(md, t), (members, BaseName(md, t.BaseType)));
+                }
+            }
+            catch (BadImageFormatException)
+            {
+                // not a .NET assembly
+            }
+        }
+
+        var missing = new List<string>();
+        foreach (var req in requires)
+        {
+            var sep = req.IndexOf("::", StringComparison.Ordinal);
+            if (sep < 0) { missing.Add(req + " (not Type::Member)"); continue; }
+            var found = false;
+            for (string? cur = req[..sep]; cur != null && types.TryGetValue(cur, out var info); cur = info.Base)
+                if (info.Members.Contains(req[(sep + 2)..])) { found = true; break; }
+            if (!found) missing.Add(req);
+        }
+        return missing;
+    }
+
+    static string FullName(MetadataReader md, TypeDefinition t)
+    {
+        var name = md.GetString(t.Name);
+        if (t.IsNested) return FullName(md, md.GetTypeDefinition(t.GetDeclaringType())) + "+" + name;
+        var ns = md.GetString(t.Namespace);
+        return ns.Length == 0 ? name : ns + "." + name;
+    }
+
+    static string? BaseName(MetadataReader md, EntityHandle h)
+    {
+        if (h.IsNil) return null;
+        if (h.Kind == HandleKind.TypeDefinition) return FullName(md, md.GetTypeDefinition((TypeDefinitionHandle)h));
+        if (h.Kind != HandleKind.TypeReference) return null;
+        var tr = md.GetTypeReference((TypeReferenceHandle)h);
+        var ns = md.GetString(tr.Namespace);
+        var name = md.GetString(tr.Name);
+        return ns.Length == 0 ? name : ns + "." + name;
+    }
+
+    // --------------------------------------------------------------------------------------- new
+
+    static void New(string root, string community, string mod)
+    {
+        if (!Community.IsMatch(community)) throw new Problem("community must look like lethal-company");
+        if (!ModId.IsMatch(mod)) throw new Problem("mod must be Namespace-Name as on Thunderstore");
+        var dir = Path.Combine(root, "games", community);
+        if (Directory.Exists(dir)) throw new Problem("games/" + community + " exists already");
+        var adapter = Path.Combine(dir, "adapter");
+        Directory.CreateDirectory(adapter);
+        var short_ = Regex.Replace(mod[(mod.IndexOf('-') + 1)..], "[^A-Za-z0-9]", "_");
+        var name = short_ + "_Autoconnect";
+        var ns = "Kastrel.Connect." + Regex.Replace(short_, "^[0-9]", "_$0");
+
+        File.WriteAllText(Path.Combine(dir, "manifest.json"), $$"""
+            {
+              "archipelagoGame": "TODO: game name as Archipelago spells it",
+              "mod": "{{mod}}",
+              "hostOnly": false,
+              "companions": [
+                { "source": "kastrel", "path": "adapter" }
+              ]
+            }
+
+            """.Replace("\r\n", "\n"));
+        File.WriteAllText(Path.Combine(adapter, "adapter.json"), $$"""
+            {
+              "name": "{{name}}",
+              "version": "1.0.0",
+              "description": "Connects {{mod}} to the Archipelago room set in Kastrel.",
+              "requires": [
+                "TODO.Type::Member"
+              ]
+            }
+
+            """.Replace("\r\n", "\n"));
+        File.WriteAllText(Path.Combine(adapter, "Adapter.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />\n");
+        File.WriteAllText(Path.Combine(adapter, "Adapter.cs"), $$"""
+            // Connects {{mod}} to the multiworld Kastrel set.
+            // List every mod member used through Ref in adapter.json "requires".
+            using BepInEx;
+            using HarmonyLib;
+            using Kastrel.Connect.Kit;
+
+            namespace {{ns}}
+            {
+                [BepInPlugin(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION)]
+                [BepInDependency("TODO: the mod's BepInPlugin GUID", BepInDependency.DependencyFlags.HardDependency)]
+                public class Adapter : BaseUnityPlugin
+                {
+                    static Adapter self;
+                    static KastrelConnection target;
+
+                    void Awake()
+                    {
+                        self = this;
+                        KastrelConnection c;
+                        if (!KastrelConnect.TryGet(out c) || !c.IsHost) return;
+                        target = c;
+                        var trigger = AccessTools.Method("TODO.Type:Method");
+                        if (trigger == null)
+                        {
+                            Logger.LogWarning("Trigger not found. Connect in the game as usual.");
+                            return;
+                        }
+                        new Harmony(MyPluginInfo.PLUGIN_GUID).Patch(trigger, postfix: new HarmonyMethod(typeof(Adapter), nameof(After)));
+                    }
+
+                    static void After()
+                    {
+                        Later.Run(self.Logger, 1f, 20f, () => true, Connect);
+                    }
+
+                    static void Connect()
+                    {
+                        if (!target.IsReachable(1000)) return;
+                        // TODO: call the mod's connect function with target.Host, target.Port, target.Slot, target.Password
+                    }
+                }
+            }
+
+            """.Replace("\r\n", "\n"));
+        Console.WriteLine("created games/" + community + " with an adapter skeleton; fill in the TODOs");
+    }
+
+    // ------------------------------------------------------------------------------------ helpers
+
+    static void Section(string title)
+    {
+        Console.WriteLine();
+        Console.WriteLine("== " + title);
+    }
+
+    static void Run(string dir, string exe, string args)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(exe, args) { WorkingDirectory = dir, UseShellExecute = false };
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        p.WaitForExit();
+        if (p.ExitCode != 0) throw new Exception(exe + " " + args + " failed with exit code " + p.ExitCode);
+    }
+}

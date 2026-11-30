@@ -1,0 +1,8 @@
+{
+  "archipelagoGame": "R.E.P.O",
+  "mod": "Automagic-Archipelago_Randomizer_for_REPO",
+  "hostOnly": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

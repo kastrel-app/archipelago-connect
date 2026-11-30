@@ -1,0 +1,8 @@
+{
+  "archipelagoGame": "Lethal Company",
+  "mod": "APLC-APLC",
+  "hostOnly": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

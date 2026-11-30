@@ -1,0 +1,55 @@
+# Kastrel Archipelago Connect
+
+Lets [Kastrel](https://github.com/kastrel-app/kastrel) connect a game's Archipelago mod to a multiworld, so nobody has to type an address, slot or password in the game.
+
+- [`protocol/`](protocol/README.md): how a mod learns that Kastrel started the game and where to connect.
+- [`lib/KastrelConnect.cs`](lib/KastrelConnect.cs): that protocol in one file without dependencies, to copy into a mod.
+- `games/`: one folder per game, named after its Thunderstore community. It says which Archipelago mod the game uses and which companion mods Kastrel installs with it.
+- `games/<community>/adapter/`: for mods that do not know the protocol, a small BepInEx plugin of ours that adds it while the game runs. The original mod stays untouched.
+
+## How Kastrel uses this
+
+When a profile is switched to Archipelago, Kastrel looks the game up in `index.json` of the release [`packages`](../../releases/tag/packages). If there is an entry, it installs the Archipelago mod from Thunderstore and the companions, our adapters from that release. Kastrel only trusts the index with a valid signature (`index.json.sig`, Ed25519) and every package only with the checksum the index names.
+
+## Adding a game
+
+```
+dotnet run --project tools/Builder -- new <community> <Namespace-ModName>
+```
+
+creates `games/<community>/` with `manifest.json` and an adapter skeleton. Then:
+
+1. Read the mod's source and find where it connects after the player entered the data.
+2. Write the adapter: patch the moment the mod would connect, read the connection with `KastrelConnect.TryGet`, call the mod's connect function. Reach game and mod by name through `Ref` (in `kit/Kit.cs`), so the adapter builds without their DLLs.
+3. List every mod member the adapter uses in `requires` of `adapter.json`. The build checks them against the newest version of the mod, every week too.
+4. Set `archipelagoGame`, `hostOnly` and the mod's plugin ID.
+5. Test it in the game through Kastrel.
+
+A mod that supports the protocol itself needs no adapter: leave `companions` empty.
+
+`manifest.json`:
+
+| Field | Meaning |
+|---|---|
+| `archipelagoGame` | The game's name as Archipelago spells it. |
+| `mod` | The Archipelago mod on Thunderstore, `Namespace-Name`. |
+| `hostOnly` | Only the host connects to the multiworld; other players join the host's game. |
+| `companions` | Installed with the mod: `{ "source": "kastrel", "path": "adapter" }` for one of ours, `{ "source": "thunderstore", "package": "Namespace-Name" }` for any other. |
+
+## Building
+
+Needs the .NET SDK 8 or newer.
+
+```
+dotnet run --project tools/Builder -- build
+```
+
+runs the library checks, builds every adapter, checks it against the newest version of its mod and writes the packages and `index.json` to `dist/`.
+
+## Publishing
+
+Every push to `main` publishes adapters whose version is not out yet, then the new index. A published version is never replaced: to ship a change, raise `version` in `adapter.json`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

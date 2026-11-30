@@ -1,0 +1,80 @@
+# Builds and checks everything on every push and pull request, and once a week against the newest
+# versions of the Archipelago mods.
+#
+# On main, new adapter versions are published to the release "packages", followed by index.json
+# and its signature index.json.sig (Ed25519, key in the secret INDEX_SIGNING_KEY). Kastrel reads
+# the index from there and only trusts it with a valid signature.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Fetch the published index
+        run: gh release download packages --pattern index.json --dir published || echo "nothing published yet"
+
+      - name: Build and check
+        id: build
+        continue-on-error: true
+        run: dotnet run --project tools/Builder -c Release -- build --published published/index.json
+
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('dist/index.json') != ''
+        with:
+          name: dist
+          path: dist/*
+
+      - name: Publish
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles('dist/index.json') != ''
+        env:
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$INDEX_SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/key.pem" -in dist/index.json -out dist/index.json.sig
+          rm "$RUNNER_TEMP/key.pem"
+          gh release view packages > /dev/null 2>&1 || gh release create packages --title "Packages" --latest=false \
+            --notes "Packages Kastrel installs for Archipelago profiles, and the index that lists them. Updated by every build on main."
+          # packages first, so the index never names a file that is not there; a published version is never replaced
+          for zip in dist/*.zip; do
+            [ -e "$zip" ] || continue
+            gh release upload packages "$zip"
+          done
+          gh release upload packages dist/index.json dist/index.json.sig --clobber
+
+      - name: Report a failed weekly check
+        if: github.event_name == 'schedule' && steps.build.outcome == 'failure'
+        run: |
+          title="Weekly check failed"
+          if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then
+            gh issue create --title "$title" --body "An Archipelago mod changed so that an adapter no longer fits. See $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi
+
+      - name: Fail when anything failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1

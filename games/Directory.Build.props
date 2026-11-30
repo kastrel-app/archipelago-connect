@@ -1,0 +1,43 @@
+<Project>
+  <!--
+    Shared by every adapter in games/<community>/adapter. An adapter folder holds its .cs files,
+    adapter.json and a one-line .csproj; name, version and framework come from adapter.json.
+    Adapters need no game or mod DLLs: they reach both by name (see kit/Kit.cs).
+  -->
+  <PropertyGroup>
+    <AdapterJson>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\adapter.json'))</AdapterJson>
+    <AdapterName>$([System.Text.RegularExpressions.Regex]::Match($(AdapterJson), '"name"\s*:\s*"([^"]+)"').Groups[1].Value)</AdapterName>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($(AdapterJson), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</Version>
+    <AdapterFramework>$([System.Text.RegularExpressions.Regex]::Match($(AdapterJson), '"framework"\s*:\s*"([^"]+)"').Groups[1].Value)</AdapterFramework>
+    <TargetFramework Condition="'$(AdapterFramework)' != ''">$(AdapterFramework)</TargetFramework>
+    <TargetFramework Condition="'$(AdapterFramework)' == ''">netstandard2.1</TargetFramework>
+
+    <AssemblyName>Kastrel.$(AdapterName)</AssemblyName>
+    <RootNamespace>Kastrel.Connect</RootNamespace>
+    <BepInExPluginGuid>kastrel.$(AdapterName.ToLowerInvariant())</BepInExPluginGuid>
+    <BepInExPluginName>Kastrel $(AdapterName.Replace('_', ' '))</BepInExPluginName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)..\lib\KastrelConnect.cs" Link="Shared\KastrelConnect.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\kit\*.cs" Link="Shared\%(Filename).cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.PluginInfoProps" Version="2.1.0" PrivateAssets="all" />
+    <PackageReference Include="UnityEngine.Modules" Version="2022.3.62" IncludeAssets="compile" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(TargetFramework.StartsWith('net4'))">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
