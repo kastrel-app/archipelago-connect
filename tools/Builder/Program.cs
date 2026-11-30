@@ -31,6 +31,7 @@ static class Program
             switch (command)
             {
                 case "build":
+                    Bump = args.Contains("--bump");
                     return await Build(root, Option(args, "--published"), Option(args, "--base-url") ?? DefaultBaseUrl);
                 case "new":
                     if (args.Length != 3) throw new Problem("usage: new <community> <Namespace-ModName>");
@@ -48,6 +49,10 @@ static class Program
     }
 
     sealed class Problem(string message) : Exception(message);
+
+    /// With --bump: an adapter whose sources changed since its published version gets the next
+    /// patch version written into its adapter.json (the CI commits that back).
+    static bool Bump;
 
     static string? Option(string[] args, string name)
     {
@@ -200,9 +205,23 @@ static class Program
     static (JsonObject Entry, string Name) BuildAdapter(string root, string dir, string community, string modDir, string modVersion,
         Dictionary<string, JsonObject> published, string baseUrl, string dist)
     {
-        var a = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "adapter.json")))!.AsObject();
+        var adapterJson = Path.Combine(dir, "adapter.json");
+        var a = JsonNode.Parse(File.ReadAllText(adapterJson))!.AsObject();
         var name = (string?)a["name"] ?? throw new Exception("adapter.json: name missing");
         var version = (string?)a["version"] ?? throw new Exception("adapter.json: version missing");
+        if (!Version.IsMatch(version)) throw new Exception("adapter.json: version must be X.Y.Z");
+
+        // a published version is never replaced: changed sources need the next version
+        var hash = SourceHash(root, dir);
+        if (published.TryGetValue("Kastrel-" + name, out var out_) && (string?)out_["sourceHash"] is string was && was != hash
+            && Compare(version, (string)out_["version"]!) <= 0)
+        {
+            var next = NextPatch((string)out_["version"]!);
+            if (!Bump) throw new Exception($"sources changed since the published {out_["version"]}; raise version in adapter.json to {next}");
+            File.WriteAllText(adapterJson, Regex.Replace(File.ReadAllText(adapterJson), "(\"version\"\\s*:\\s*\")[^\"]+(\")", "${1}" + next + "${2}"));
+            Console.WriteLine($"sources changed: version {version} -> {next}");
+            version = next;
+        }
         var description = (string?)a["description"] ?? "";
         if (!PackageName.IsMatch(name)) throw new Exception("adapter.json: name may only use letters, digits and _");
         if (!Version.IsMatch(version)) throw new Exception("adapter.json: version must be X.Y.Z");
@@ -220,11 +239,14 @@ static class Program
         if (missing.Count > 0) throw new Exception("version " + modVersion + " of the mod lacks " + string.Join(", ", missing));
         Console.WriteLine(full + ": all " + requires.Count + " names found");
 
-        if (published.TryGetValue(full, out var old) && (string?)old["version"] == version)
+        // the published version, also when adapter.json lags behind it with the same sources
+        if (published.TryGetValue(full, out var old) && ((string?)old["version"] == version
+            || (Compare(version, (string)old["version"]!) < 0 && (string?)old["sourceHash"] == hash)))
         {
-            Console.WriteLine(full + " " + version + " is published already; raise the version to publish a change");
+            Console.WriteLine(full + " " + version + " is published already and unchanged");
             var keep = old.DeepClone().AsObject();
             keep["modVersion"] = modVersion;
+            keep["sourceHash"] = hash;
             return (keep, full);
         }
 
@@ -255,7 +277,50 @@ static class Program
             ["url"] = baseUrl.TrimEnd('/') + "/" + file,
             ["sha256"] = sha,
             ["modVersion"] = modVersion,
+            ["sourceHash"] = hash,
         }, full);
+    }
+
+    /// Hash over everything that goes into an adapter's DLL: its own sources, adapter.json without
+    /// the version, the kit, the library and the shared build file. Line endings do not count.
+    static string SourceHash(string root, string dir)
+    {
+        var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+            .Where(f => !f.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(p => p is "bin" or "obj"))
+            .Concat(Directory.EnumerateFiles(Path.Combine(root, "kit"), "*", SearchOption.AllDirectories))
+            .Append(Path.Combine(root, "lib", "KastrelConnect.cs"))
+            .Append(Path.Combine(root, "games", "Directory.Build.props"))
+            .Select(f => (Rel: Path.GetRelativePath(root, f).Replace('\\', '/'), Full: f))
+            .OrderBy(f => f.Rel, StringComparer.Ordinal);
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var (rel, full) in files)
+        {
+            var bytes = File.ReadAllBytes(full);
+            if (Path.GetExtension(full) is ".cs" or ".csproj" or ".json" or ".props")
+            {
+                var text = System.Text.Encoding.UTF8.GetString(bytes).Replace("\r\n", "\n");
+                if (Path.GetFileName(full) == "adapter.json") text = Regex.Replace(text, "\"version\"\\s*:\\s*\"[^\"]*\"", "");
+                bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            }
+            sha.AppendData(System.Text.Encoding.UTF8.GetBytes(rel + "\0"));
+            sha.AppendData(bytes);
+            sha.AppendData(new byte[] { 0 });
+        }
+        return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    static int Compare(string a, string b)
+    {
+        var x = a.Split('.').Select(int.Parse).ToArray();
+        var y = b.Split('.').Select(int.Parse).ToArray();
+        for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i].CompareTo(y[i]);
+        return 0;
+    }
+
+    static string NextPatch(string v)
+    {
+        var p = v.Split('.').Select(int.Parse).ToArray();
+        return $"{p[0]}.{p[1]}.{p[2] + 1}";
     }
 
     static void Entry(ZipArchive zip, string name, string text)

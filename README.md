@@ -48,7 +48,7 @@ runs the library checks, builds every adapter, checks it against the newest vers
 
 ## Publishing
 
-Every push to `main` publishes adapters whose version is not out yet, then the new index. A published version is never replaced: to ship a change, raise `version` in `adapter.json`.
+Every push to `main` publishes new adapter versions, then the new index. The build keeps a hash of each adapter's sources (with the kit, the library and the shared build file); when they changed since the published version, it raises the patch version itself and commits `adapter.json` back as "Adapter versions". Pull that before working on. A published version is never replaced; raise `version` by hand only for a bigger step (1.1.0, 2.0.0).
 
 ## License
 

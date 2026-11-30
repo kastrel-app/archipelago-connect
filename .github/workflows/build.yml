@@ -1,7 +1,8 @@
 # Builds and checks everything on every push and pull request, and once a week against the newest
 # versions of the Archipelago mods.
 #
-# On main, new adapter versions are published to the release "packages", followed by index.json
+# On main, an adapter whose sources changed gets the next patch version (committed back as
+# "Adapter versions"), then new adapter versions are published to the release "packages", followed by index.json
 # and its signature index.json.sig (Ed25519, key in the secret INDEX_SIGNING_KEY). Kastrel reads
 # the index from there and only trusts it with a valid signature.
 name: Build
@@ -40,7 +41,7 @@ jobs:
       - name: Build and check
         id: build
         continue-on-error: true
-        run: dotnet run --project tools/Builder -c Release -- build --published published/index.json
+        run: dotnet run --project tools/Builder -c Release -- build --published published/index.json --bump
 
       - uses: actions/upload-artifact@v4
         if: hashFiles('dist/index.json') != ''
@@ -66,6 +67,13 @@ jobs:
             gh release upload packages "$zip"
           done
           gh release upload packages dist/index.json dist/index.json.sig --clobber
+          # versions the build raised
+          if ! git diff --quiet -- games; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+            git commit -am "Adapter versions [skip ci]"
+            git push origin HEAD:main
+          fi
 
       - name: Report a failed weekly check
         if: github.event_name == 'schedule' && steps.build.outcome == 'failure'
