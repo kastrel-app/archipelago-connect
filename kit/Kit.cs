@@ -130,7 +130,8 @@ namespace Kastrel.Connect.Kit
         public static bool Alive(object o)
         {
             var u = o as UnityEngine.Object;
-            return u != null ? (bool)u : o != null;
+            // ReferenceEquals: Unity's own != would call a destroyed object null and send it down the other branch
+            return !ReferenceEquals(u, null) ? (bool)u : o != null;
         }
 
         public static string Describe(Exception e)

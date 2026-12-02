@@ -3,6 +3,7 @@
 //     (tools/Builder) runs this and then compares the stand-ins with the newest mods.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using Kastrel.Connect.Build;
@@ -20,6 +21,8 @@ namespace Kastrel.Connect.Tests
                 .OrderBy(t => t.Name, StringComparer.Ordinal);
             foreach (var game in games) game.GetMethod("Run", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes).Invoke(null, null);
             StandInCheck();
+            UnityCheck();
+            AdapterRun.Stop();
             Console.WriteLine();
             Console.WriteLine(Failed == 0 ? "all checks passed" : Failed + " checks failed");
             return Failed == 0 ? 0 : 1;
@@ -64,6 +67,20 @@ namespace Kastrel.Connect.Tests
 
             Same("game types are not compared", new string[0], Signatures.Mismatches(Filter(standIns, "ES3"), Mod(("ES3", "System.Object", new string[0]))));
             Same("types the mod does not have are left to the build", new string[0], Signatures.Mismatches(Filter(standIns, "APLC.ChatHandler"), Mod()));
+        }
+
+        /// <summary>tests/unity stands in for Unity: every type and member in it has to be Unity's own, exactly so.</summary>
+        static void UnityCheck()
+        {
+            Section("the stand-in of Unity");
+            var real = typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "UnityCoreModule").Value;
+            Check("Unity's own module is there to compare with", File.Exists(real), real);
+            var unity = Signatures.Read(new[] { real }, publicOnly: true);
+            var standIn = Signatures.Read(new[] { typeof(UnityEngine.Object).Assembly.Location }, publicOnly: true);
+            var types = standIn.Types.Values.Where(Signatures.IsStandIn).Select(t => t.Name).ToList();
+            Check("it has types", types.Count > 5, string.Join(", ", types));
+            Same("each of them is one of Unity's", new string[0], types.Where(t => !unity.Types.ContainsKey(t)));
+            Same("with Unity's members exactly", new string[0], Signatures.Mismatches(standIn, unity));
         }
 
         static Signatures Filter(Signatures all, string type)

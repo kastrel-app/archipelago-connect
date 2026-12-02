@@ -22,7 +22,8 @@ sealed class Signatures
 
     public readonly Dictionary<string, TypeInfo> Types = new();
 
-    public static Signatures Read(IEnumerable<string> dlls)
+    /// <summary>The types of <paramref name="dlls"/>; with <paramref name="publicOnly"/> only what other assemblies can use.</summary>
+    public static Signatures Read(IEnumerable<string> dlls, bool publicOnly = false)
     {
         var s = new Signatures();
         foreach (var dll in dlls)
@@ -32,7 +33,7 @@ sealed class Signatures
                 using var stream = File.OpenRead(dll);
                 using var pe = new PEReader(stream);
                 if (!pe.HasMetadata) continue;
-                s.Add(pe.GetMetadataReader());
+                s.Add(pe.GetMetadataReader(), publicOnly);
             }
             catch (BadImageFormatException)
             {
@@ -42,9 +43,11 @@ sealed class Signatures
         return s;
     }
 
+    static bool IsPublic(TypeAttributes a) => (a & TypeAttributes.VisibilityMask) is TypeAttributes.Public or TypeAttributes.NestedPublic;
+
     public static Signatures ReadDir(string dir) => Read(Directory.EnumerateFiles(dir, "*.dll", SearchOption.AllDirectories));
 
-    void Add(MetadataReader md)
+    void Add(MetadataReader md, bool publicOnly)
     {
         var names = new Names(md);
         foreach (var h in md.TypeDefinitions)
@@ -52,11 +55,13 @@ sealed class Signatures
             var t = md.GetTypeDefinition(h);
             var name = names.Of(h);
             if (name.Contains('<')) continue; // <Module> and what the compiler makes for lambdas
+            if (publicOnly && !IsPublic(t.Attributes)) continue;
             var members = new List<string>();
             foreach (var mh in t.GetMethods())
             {
                 var m = md.GetMethodDefinition(mh);
                 var methodName = md.GetString(m.Name);
+                if (publicOnly && (m.Attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public) continue;
                 // accessors are listed as the property or event they belong to
                 if ((m.Attributes & MethodAttributes.SpecialName) != 0 && methodName != ".ctor" && methodName != ".cctor") continue;
                 if (methodName == ".cctor") continue;
@@ -75,6 +80,7 @@ sealed class Signatures
             {
                 var f = md.GetFieldDefinition(fh);
                 var fieldName = md.GetString(f.Name);
+                if (publicOnly && (f.Attributes & FieldAttributes.FieldAccessMask) != FieldAttributes.Public) continue;
                 if (fieldName.Contains('<')) continue; // compiler-made backing fields
                 var isStatic = (f.Attributes & FieldAttributes.Static) != 0;
                 members.Add($"field {(isStatic ? "static " : "")}{f.DecodeSignature(names, null)} {fieldName}");
@@ -85,6 +91,7 @@ sealed class Signatures
                 var sig = p.DecodeSignature(names, null);
                 var accessors = p.GetAccessors();
                 var accessor = !accessors.Getter.IsNil ? accessors.Getter : accessors.Setter;
+                if (publicOnly && !new[] { accessors.Getter, accessors.Setter }.Any(a => !a.IsNil && (md.GetMethodDefinition(a).Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public)) continue;
                 var isStatic = !accessor.IsNil && (md.GetMethodDefinition(accessor).Attributes & MethodAttributes.Static) != 0;
                 members.Add($"property {(isStatic ? "static " : "")}{sig.ReturnType} {md.GetString(p.Name)}");
             }

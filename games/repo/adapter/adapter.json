@@ -1,6 +1,6 @@
 {
   "name": "REPO_Autoconnect",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Connects the Archipelago Randomizer for R.E.P.O. to the room set in Kastrel, without the connect menu.",
   "requires": [
     "RepoAP.Plugin::connection",

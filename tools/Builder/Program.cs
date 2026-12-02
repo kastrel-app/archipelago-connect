@@ -1,5 +1,6 @@
 // dotnet run --project tools/Builder -- build [--published <index.json>] [--base-url <url>]
-//     Runs the library checks, builds every adapter, checks it against the newest version of its
+//     Runs the library checks and the adapter tests (which have to run at least 95 % of each
+//     adapter's lines), builds every adapter, checks it against the newest version of its
 //     Archipelago mod and writes dist/ with the packages and index.json. Exit code 1 when anything
 //     failed; the index then keeps the published package of what failed.
 //
@@ -22,6 +23,8 @@ static class Program
     static readonly Regex Version = new(@"^\d+\.\d+\.\d+$");
     static readonly Regex ModId = new("^[A-Za-z0-9_]+-[A-Za-z0-9_]+$");
     static readonly Regex Community = new("^[a-z0-9-]+$");
+    /// <summary>Lines of every adapter the tests have to run, in percent.</summary>
+    const int Coverage = 95;
 
     static async Task<int> Main(string[] args)
     {
@@ -115,8 +118,13 @@ static class Program
         {
             var tests = Path.Combine(root, "build", "tests");
             if (Directory.Exists(tests)) Directory.Delete(tests, true);
-            Run(root, "dotnet", $"build tests -c Release -o \"{tests}\"");
-            Run(root, "dotnet", $"\"{Path.Combine(tests, "Tests.dll")}\"");
+            // Debug, with line information for the coverage count: apart from the Release builds that get published
+            Run(root, "dotnet", $"build tests -c Debug -p:DebugType=portable -o \"{tests}\"");
+            // the tests, counting the lines of each adapter they run (with what it carries of kit/ and lib/):
+            // fails when a test fails or less than 95 % of any adapter's lines ran
+            Run(root, "dotnet", "tool restore");
+            Run(root, "dotnet", "coverlet build/tests/Tests.dll --target dotnet --targetargs build/tests/Tests.dll --include [Kastrel.*]* "
+                + $"--threshold {Coverage} --threshold-type line --threshold-stat minimum --output build/coverage/");
             standIns = Signatures.Read(new[] { Path.Combine(tests, "Tests.dll") });
         }
         catch (Exception e)

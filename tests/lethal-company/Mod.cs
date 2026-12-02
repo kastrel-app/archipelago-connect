@@ -3,24 +3,31 @@
 // APLC.ChatHandler` shows the real ones). They hold only what the adapter touches; their bodies
 // record what it did.
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Kastrel.Connect.Tests;
 
 namespace APLC
 {
     public class APLCNetworking : Unity.Netcode.NetworkBehaviour
     {
-        public static APLCNetworking Instance { get; set; }
+        public static APLCNetworking Instance
+        {
+            get { World.Use("APLCNetworking.Instance"); return World.Static<APLCNetworking>.Value; }
+            set { World.Static<APLCNetworking>.Value = value; }
+        }
 
         public void SendConnection(ConnectionInfo info)
         {
             World.Log("SendConnection", info.URL, info.Port, info.Slot, info.Password);
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public void SendConnectionServerRpc(string url, int port, string slot, string password, string gameName)
         {
             World.Log("SendConnectionServerRpc", url, port, slot, password, gameName);
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public void SendConnectionClientRpc(string url, int port, string slot, string password, string gameName)
         {
             World.Log("SendConnectionClientRpc", url, port, slot, password, gameName);
@@ -31,6 +38,7 @@ namespace APLC
     {
         public static void SetConnectionInfo(string url, int port, string slot, string password)
         {
+            World.Use("ChatHandler.SetConnectionInfo");
             World.Log("SetConnectionInfo", url, port, slot, password);
         }
     }
@@ -69,7 +77,7 @@ namespace Unity.Netcode
 {
     /// <summary>Unity's networking, which APLC's and the game's objects are built on.</summary>
     [FromGame]
-    public class NetworkBehaviour
+    public class NetworkBehaviour : UnityEngine.MonoBehaviour
     {
         public bool IsServer { get; set; }
     }
@@ -77,8 +85,9 @@ namespace Unity.Netcode
 
 /// <summary>The game's own types the adapter reads (Lethal Company's Assembly-CSharp).</summary>
 [FromGame]
-public class Terminal
+public class Terminal : Unity.Netcode.NetworkBehaviour
 {
+    [MethodImpl(MethodImplOptions.NoInlining)]
     void Start()
     {
         World.Log("Terminal.Start");
@@ -86,7 +95,7 @@ public class Terminal
 }
 
 [FromGame]
-public class GameNetworkManager
+public class GameNetworkManager : UnityEngine.MonoBehaviour
 {
     public static GameNetworkManager Instance;
     public string currentSaveFileName;

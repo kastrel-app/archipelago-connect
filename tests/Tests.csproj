@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Runs every adapter outside the game: its own compiled code, against stand-ins for the
-    Archipelago mods and the game (tests/<community>/). The build checks each stand-in of a mod
-    type against the newest version of that mod, parameter names included, so a stand-in can
-    never drift from the real mod. See tests/README.md.
+    Archipelago mods and the game (tests/<community>/), with the real Harmony and a stand-in for
+    Unity (tests/unity/). The build checks each stand-in of a mod type against the newest version
+    of that mod, parameter names included, so a stand-in can never drift from the real mod. See
+    tests/README.md.
 
     This folder is outside games/ on purpose: nothing here counts towards an adapter's source
     hash, so changing a test never publishes a new adapter version.
@@ -21,14 +22,28 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="unity\**" />
     <!-- every adapter, also the next one -->
     <ProjectReference Include="..\games\*\adapter\Adapter.csproj" />
+    <!-- Unity, working (the adapters were built against the real one) -->
+    <ProjectReference Include="unity\CoreModule\UnityEngine.CoreModule.csproj" />
+    <ProjectReference Include="unity\Facade\UnityEngine.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- what the adapters run on in the game; "build" off so the DLLs are copied next to the tests -->
     <PackageReference Include="BepInEx.Core" Version="5.4.21" ExcludeAssets="build" />
-    <PackageReference Include="UnityEngine.Modules" Version="2022.3.62" />
+    <!-- the Harmony of BepInEx 5 does not run on .NET 8; a newer HarmonyX does, with the same API -->
+    <PackageReference Include="HarmonyX" Version="2.16.1" />
+    <!-- the real Unity, only to compare tests/unity with it -->
+    <PackageReference Include="UnityEngine.Modules" Version="2022.3.62" ExcludeAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>UnityCoreModule</_Parameter1>
+      <_Parameter2>$(PkgUnityEngine_Modules)\lib\netstandard2.0\UnityEngine.CoreModule.dll</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <ItemGroup>

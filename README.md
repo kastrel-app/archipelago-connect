@@ -6,7 +6,7 @@ Lets [Kastrel](https://github.com/kastrel-app/kastrel) connect a game's Archipel
 - [`lib/KastrelConnect.cs`](lib/KastrelConnect.cs): that protocol in one file without dependencies, to copy into a mod.
 - `games/`: one folder per game, named after its Thunderstore community. It says which Archipelago mod the game uses and which companion mods Kastrel installs with it.
 - `games/<community>/adapter/`: for mods that do not know the protocol, a small BepInEx plugin of ours that adds it while the game runs. The original mod stays untouched.
-- [`tests/`](tests/README.md): runs the adapters outside the game against stand-ins of the mods, which the build compares with the real mods.
+- [`tests/`](tests/README.md): runs the adapters outside the game, with the real Harmony and a stand-in for Unity, against stand-ins of the mods, which the build compares with the real mods.
 
 ## How Kastrel uses this
 
@@ -46,7 +46,7 @@ Needs the .NET SDK 8 or newer.
 dotnet run --project tools/Builder -- build
 ```
 
-runs the library checks and the adapter tests, builds every adapter, checks it and its stand-ins against the newest version of its mod and writes the packages and `index.json` to `dist/`. Pull requests run the same without publishing.
+runs the library checks and the adapter tests (they have to run at least 95 % of every adapter's lines), builds every adapter, checks it and its stand-ins against the newest version of its mod and writes the packages and `index.json` to `dist/`. Pull requests run the same without publishing.
 
 ## Publishing
 
