@@ -66,6 +66,12 @@ Test code itself is not counted.
 
 Every push to `main` publishes new adapter versions, then the new index. The build keeps a hash of each adapter's sources (with the kit, the library and the shared build file); when they changed since the published version, it raises the patch version itself and commits `adapter.json` back as "Adapter versions". Pull that before working on. A published version is never replaced; raise `version` by hand only for a bigger step (1.1.0, 2.0.0).
 
+## Made with AI
+
+This project is developed with AI coding tools, openly and on purpose. That is how one person in their spare time can build and maintain it and give it to the community for free. It is not unchecked: the build only publishes what passes its tests, which have to cover at least 95 % of every part, and every adapter is compared with the real mod it works with.
+
+If software made this way is not for you, that is fine; nobody has to use it. Whether AI is used here is not up for discussion, and issues about it will be closed.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
