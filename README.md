@@ -6,6 +6,7 @@ Lets [Kastrel](https://github.com/kastrel-app/kastrel) connect a game's Archipel
 - [`lib/KastrelConnect.cs`](lib/KastrelConnect.cs): that protocol in one file without dependencies, to copy into a mod.
 - `games/`: one folder per game, named after its Thunderstore community. It says which Archipelago mod the game uses and which companion mods Kastrel installs with it.
 - `games/<community>/adapter/`: for mods that do not know the protocol, a small BepInEx plugin of ours that adds it while the game runs. The original mod stays untouched.
+- [`tests/`](tests/README.md): runs the adapters outside the game against stand-ins of the mods, which the build compares with the real mods.
 
 ## How Kastrel uses this
 
@@ -23,7 +24,8 @@ creates `games/<community>/` with `manifest.json` and an adapter skeleton. Then:
 2. Write the adapter: patch the moment the mod would connect, read the connection with `KastrelConnect.TryGet`, call the mod's connect function. Reach game and mod by name through `Ref` (in `kit/Kit.cs`), so the adapter builds without their DLLs.
 3. List every mod member the adapter uses in `requires` of `adapter.json`. The build checks them against the newest version of the mod, every week too.
 4. Set `archipelagoGame`, `hostOnly` and the mod's plugin ID.
-5. Test it in the game through Kastrel.
+5. Write stand-ins and tests in `tests/<community>/` (see [tests/README.md](tests/README.md)). `dotnet run --project tools/Builder -- describe <community> <Namespace.Type>` shows the mod's types as the check sees them.
+6. Test it in the game through Kastrel.
 
 A mod that supports the protocol itself needs no adapter: leave `companions` empty.
 
@@ -44,7 +46,7 @@ Needs the .NET SDK 8 or newer.
 dotnet run --project tools/Builder -- build
 ```
 
-runs the library checks, builds every adapter, checks it against the newest version of its mod and writes the packages and `index.json` to `dist/`.
+runs the library checks and the adapter tests, builds every adapter, checks it and its stand-ins against the newest version of its mod and writes the packages and `index.json` to `dist/`. Pull requests run the same without publishing.
 
 ## Publishing
 

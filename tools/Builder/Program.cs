@@ -12,6 +12,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Kastrel.Connect.Build;
 
 static class Program
 {
@@ -36,6 +37,10 @@ static class Program
                 case "new":
                     if (args.Length != 3) throw new Problem("usage: new <community> <Namespace-ModName>");
                     New(root, args[1], args[2]);
+                    return 0;
+                case "describe":
+                    if (args.Length < 2) throw new Problem("usage: describe <community> [Namespace.Type ...]");
+                    await Describe(root, args[1], args.Skip(2).ToList());
                     return 0;
                 default:
                     throw new Problem("unknown command " + command);
@@ -102,6 +107,25 @@ static class Program
             return 1;
         }
 
+        // the adapters' own code against stand-ins of the mods and the game; afterwards each game
+        // compares the stand-ins of its mod with the newest version of that mod
+        Section("Adapter tests");
+        Signatures standIns;
+        try
+        {
+            var tests = Path.Combine(root, "build", "tests");
+            if (Directory.Exists(tests)) Directory.Delete(tests, true);
+            Run(root, "dotnet", $"build tests -c Release -o \"{tests}\"");
+            Run(root, "dotnet", $"\"{Path.Combine(tests, "Tests.dll")}\"");
+            standIns = Signatures.Read(new[] { Path.Combine(tests, "Tests.dll") });
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("FAILED adapter tests: " + e.Message);
+            return 1;
+        }
+        var modTypes = new HashSet<string>();
+
         using var http = new HttpClient();
         http.DefaultRequestHeaders.UserAgent.ParseAdd("kastrel-archipelago-connect-build/1");
         var games = new JsonObject();
@@ -111,7 +135,7 @@ static class Program
             Section(community);
             try
             {
-                games[community] = await BuildGame(root, dir, community, http, published, baseUrl, dist, problems);
+                games[community] = await BuildGame(root, dir, community, http, published, baseUrl, dist, problems, standIns, modTypes);
             }
             catch (Exception e)
             {
@@ -126,6 +150,14 @@ static class Program
             }
         }
 
+        // a stand-in that matches no mod is a typo or a game type without [FromGame]; either way it checks nothing
+        foreach (var t in standIns.Types.Values.Where(t => Signatures.IsStandIn(t) && !t.FromGame && !modTypes.Contains(t.Name)).OrderBy(t => t.Name, StringComparer.Ordinal))
+        {
+            var p = "tests: the stand-in " + t.Name + " matches no type of any mod; mark it [FromGame] if it is the game's";
+            problems.Add(p);
+            Console.WriteLine("FAILED " + p);
+        }
+
         var index = new JsonObject { ["format"] = 1, ["games"] = games };
         var text = index.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n") + "\n";
         File.WriteAllText(Path.Combine(dist, "index.json"), text);
@@ -137,7 +169,8 @@ static class Program
     }
 
     static async Task<JsonObject> BuildGame(string root, string dir, string community, HttpClient http,
-        Dictionary<string, JsonObject> published, string baseUrl, string dist, List<string> problems)
+        Dictionary<string, JsonObject> published, string baseUrl, string dist, List<string> problems,
+        Signatures standIns, HashSet<string> modTypes)
     {
         if (!Community.IsMatch(community)) throw new Exception("folder name must be the Thunderstore community, e.g. lethal-company");
         var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "manifest.json")))!.AsObject();
@@ -148,6 +181,14 @@ static class Program
 
         var (modVersion, modDir) = await FetchMod(http, mod, Path.Combine(root, "refs", community));
         Console.WriteLine("checking against " + mod + " " + modVersion);
+
+        // the tests ran the adapters against stand-ins: they only count if the mod is still like them
+        var modSigs = Signatures.ReadDir(modDir);
+        foreach (var t in standIns.Types.Keys) if (modSigs.Types.ContainsKey(t)) modTypes.Add(t);
+        var mismatches = Signatures.Mismatches(standIns, modSigs);
+        foreach (var m in mismatches) Console.WriteLine("  " + m);
+        if (mismatches.Count > 0) throw new Exception("version " + modVersion + " of the mod is no longer like the stand-ins in tests/ (see above)");
+        Console.WriteLine("stand-ins match " + mod + " " + modVersion);
 
         var companions = new JsonArray();
         foreach (var node in manifest["companions"]?.AsArray() ?? new JsonArray())
@@ -166,7 +207,7 @@ static class Program
                     string? name = null;
                     try
                     {
-                        var (entry, packageName) = BuildAdapter(root, adapterDir, community, modDir, modVersion, published, baseUrl, dist);
+                        var (entry, packageName) = BuildAdapter(root, adapterDir, community, modDir, modVersion, published, baseUrl, dist, standIns);
                         name = packageName;
                         companions.Add(entry);
                     }
@@ -203,7 +244,7 @@ static class Program
     }
 
     static (JsonObject Entry, string Name) BuildAdapter(string root, string dir, string community, string modDir, string modVersion,
-        Dictionary<string, JsonObject> published, string baseUrl, string dist)
+        Dictionary<string, JsonObject> published, string baseUrl, string dist, Signatures standIns)
     {
         var adapterJson = Path.Combine(dir, "adapter.json");
         var a = JsonNode.Parse(File.ReadAllText(adapterJson))!.AsObject();
@@ -238,6 +279,10 @@ static class Program
         var missing = MemberCheck(requires, modDir);
         if (missing.Count > 0) throw new Exception("version " + modVersion + " of the mod lacks " + string.Join(", ", missing));
         Console.WriteLine(full + ": all " + requires.Count + " names found");
+
+        // what the adapter needs of the mod has to be in the stand-ins, or no test uses it
+        var untested = requires.Where(r => r.IndexOf("::", StringComparison.Ordinal) is var sep && (sep < 0 || !standIns.HasName(r[..sep], r[(sep + 2)..]))).ToList();
+        if (untested.Count > 0) throw new Exception("no stand-in in tests/ for " + string.Join(", ", untested));
 
         // the published version, also when adapter.json lags behind it with the same sources
         if (published.TryGetValue(full, out var old) && ((string?)old["version"] == version
@@ -412,6 +457,33 @@ static class Program
         return ns.Length == 0 ? name : ns + "." + name;
     }
 
+    // ---------------------------------------------------------------------------------- describe
+
+    /// <summary>Prints the newest version's types, or the members of the named ones as the stand-in check writes them.</summary>
+    static async Task Describe(string root, string community, List<string> types)
+    {
+        var manifest = Path.Combine(root, "games", community, "manifest.json");
+        if (!File.Exists(manifest)) throw new Problem("no games/" + community + "/manifest.json");
+        var mod = (string?)JsonNode.Parse(File.ReadAllText(manifest))!["mod"] ?? throw new Problem("manifest.json: mod missing");
+        using var http = new HttpClient();
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("kastrel-archipelago-connect-build/1");
+        var (version, dir) = await FetchMod(http, mod, Path.Combine(root, "refs", community));
+        Console.WriteLine(mod + " " + version);
+        var sigs = Signatures.ReadDir(dir);
+        if (types.Count == 0)
+        {
+            foreach (var t in sigs.Types.Keys.OrderBy(t => t, StringComparer.Ordinal)) Console.WriteLine(t);
+            return;
+        }
+        foreach (var t in types)
+        {
+            if (!sigs.Types.TryGetValue(t, out var info)) throw new Problem(t + " is not in " + mod + " " + version);
+            Console.WriteLine();
+            Console.WriteLine(t + (info.Base == null ? "" : " : " + info.Base));
+            foreach (var m in info.Members) Console.WriteLine("  " + m);
+        }
+    }
+
     // --------------------------------------------------------------------------------------- new
 
     static void New(string root, string community, string mod)
@@ -494,7 +566,36 @@ static class Program
             }
 
             """.Replace("\r\n", "\n"));
-        Console.WriteLine("created games/" + community + " with an adapter skeleton; fill in the TODOs");
+        // and its tests, which fail until they test something
+        var tests = Path.Combine(root, "tests", community);
+        Directory.CreateDirectory(tests);
+        var suite = string.Concat(community.Split('-').Select(w => w.Length == 0 ? w : char.ToUpperInvariant(w[0]) + w[1..]));
+        if (char.IsDigit(suite[0])) suite = "_" + suite;
+        File.WriteAllText(Path.Combine(tests, "Mod.cs"), $$"""
+            // Stand-ins for the {{mod}} types the adapter uses, with the mod's own names, signatures and
+            // parameter names (`dotnet run --project tools/Builder -- describe {{community}} <Namespace.Type>`).
+            // One for every entry of "requires" in adapter.json. Mark the game's own types [FromGame].
+            using Kastrel.Connect.Tests;
+
+            """.Replace("\r\n", "\n"));
+        File.WriteAllText(Path.Combine(tests, "Tests.cs"), $$"""
+            // The {{community}} adapter: every case it tells apart (see tests/README.md).
+            using static Kastrel.Connect.Tests.Checks;
+
+            namespace Kastrel.Connect.Tests
+            {
+                static class {{suite}}
+                {
+                    public static void Run()
+                    {
+                        Section("{{community}}");
+                        Check("TODO: test the adapter", false);
+                    }
+                }
+            }
+
+            """.Replace("\r\n", "\n"));
+        Console.WriteLine("created games/" + community + " with an adapter skeleton and tests/" + community + " for its tests; fill in the TODOs");
     }
 
     // ------------------------------------------------------------------------------------ helpers

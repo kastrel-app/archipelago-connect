@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs every adapter outside the game: its own compiled code, against stand-ins for the
+    Archipelago mods and the game (tests/<community>/). The build checks each stand-in of a mod
+    type against the newest version of that mod, parameter names included, so a stand-in can
+    never drift from the real mod. See tests/README.md.
+
+    This folder is outside games/ on purpose: nothing here counts towards an adapter's source
+    hash, so changing a test never publishes a new adapter version.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>Tests</AssemblyName>
+    <RootNamespace>Kastrel.Connect.Tests</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- every adapter, also the next one -->
+    <ProjectReference Include="..\games\*\adapter\Adapter.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- what the adapters run on in the game; "build" off so the DLLs are copied next to the tests -->
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" ExcludeAssets="build" />
+    <PackageReference Include="UnityEngine.Modules" Version="2022.3.62" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- the stand-in check itself, tested here as well -->
+    <Compile Include="..\tools\Builder\Signatures.cs" Link="Builder\Signatures.cs" />
+  </ItemGroup>
+</Project>
