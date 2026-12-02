@@ -35,6 +35,15 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      # the Builder itself, before it builds anything: its parts, and whole builds of a copy of the
+      # repository against a Thunderstore on the runner; fails below 95 % of its lines
+      - name: Builder tests
+        run: |
+          dotnet tool restore
+          dotnet build tools/BuilderTests -c Debug -o build/builder-tests -nologo
+          dotnet coverlet build/builder-tests/BuilderTests.dll --target dotnet --targetargs build/builder-tests/BuilderTests.dll \
+            --include "[Builder]*" --threshold 95 --threshold-type line --output build/builder-coverage/
+
       - name: Fetch the published index
         run: gh release download packages --pattern index.json --dir published || echo "nothing published yet"
 

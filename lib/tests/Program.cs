@@ -42,6 +42,19 @@ static class Program
         Check("trailing text is refused", KastrelConnect.Parse("{\"protocol\":1,\"host\":\"h\",\"port\":1} x") == null);
         Check("an array is refused", KastrelConnect.Parse("[1]") == null);
         Check("empty text is refused", KastrelConnect.Parse("") == null && KastrelConnect.Parse(null) == null);
+        Check("an empty object is refused", KastrelConnect.Parse("{}") == null);
+        Check("a port beyond any number is refused", KastrelConnect.Parse("{\"protocol\":1,\"host\":\"h\",\"port\":1e20}") == null);
+        Check("host as a number is refused", KastrelConnect.Parse("{\"protocol\":1,\"host\":5,\"port\":1}") == null);
+        var escapes = KastrelConnect.Parse("{\"protocol\":1,\"host\":\"h\",\"port\":1,\"slot\":\"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u0041\"}");
+        Check("every escape", escapes != null && escapes.Slot == "\"\\/\b\f\n\r\tA");
+        Check("spaces and values of every kind around it are fine",
+            KastrelConnect.Parse(" {\t\"protocol\":1,\r\n\"host\":\"h\",\"port\":1,\"a\":[ ],\"b\":{ },\"c\":[1, [2], {\"d\":false}],\"n\":-1.5e3} ") != null);
+        foreach (var broken in new[]
+        {
+            "{\"protocol\" 1}", "{\"protocol\":1 \"host\":\"h\"}", "{protocol:1}", "{\"a\":[1 2]}", "{\"a\":-}", "{\"a\":nope}",
+            "{\"a\":\"\\x\"}", "{\"a\":\"\\u12\"}", "{\"a\":\"open", "{\"a\":[1,",
+        })
+            Check("refused: " + broken, KastrelConnect.Parse(broken) == null);
 
         // the file is found from anywhere below the profile
         var root = Path.Combine(Path.GetTempPath(), "kastrel-connect-test-" + Guid.NewGuid().ToString("N"));
@@ -64,6 +77,8 @@ static class Program
             Check("a broken file means not started by Kastrel", !KastrelConnect.TryGet(plugin, out found) && found == null);
 
             Check("missing start folder", !KastrelConnect.TryGet(Path.Combine(root, "nope"), out found) && !KastrelConnect.TryGet((string)null, out found));
+            Check("a start folder no system allows", !KastrelConnect.TryGet("bad\0path", out found) && found == null);
+            Check("searched from the mod's own folder: these checks were not started by Kastrel", !KastrelConnect.TryGet(out found) && found == null);
         }
         finally
         {
@@ -78,6 +93,8 @@ static class Program
         Check("reachable while the proxy listens", live.IsReachable(1000));
         listener.Stop();
         Check("not reachable once it stopped", !live.IsReachable(1000));
+        live.Port = -1;
+        Check("nor at a port that cannot be", !live.IsReachable(1000));
 
         Console.WriteLine(failed == 0 ? "all checks passed" : failed + " checks failed");
         return failed == 0 ? 0 : 1;

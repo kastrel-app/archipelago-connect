@@ -19,31 +19,37 @@ static class Program
 {
     const string DefaultBaseUrl = "https://github.com/kastrel-app/archipelago-connect/releases/download/packages";
     const string Website = "https://github.com/kastrel-app/archipelago-connect";
-    static readonly Regex PackageName = new("^[A-Za-z0-9_]+$");
-    static readonly Regex Version = new(@"^\d+\.\d+\.\d+$");
-    static readonly Regex ModId = new("^[A-Za-z0-9_]+-[A-Za-z0-9_]+$");
-    static readonly Regex Community = new("^[a-z0-9-]+$");
-    /// <summary>Lines of every adapter the tests have to run, in percent.</summary>
+    internal static readonly Regex PackageName = new("^[A-Za-z0-9_]+$");
+    internal static readonly Regex Version = new(@"^\d+\.\d+\.\d+$");
+    internal static readonly Regex ModId = new("^[A-Za-z0-9_]+-[A-Za-z0-9_]+$");
+    internal static readonly Regex Community = new("^[a-z0-9-]+$");
+    /// <summary>Lines of the library and of every adapter the tests have to run, in percent.</summary>
     const int Coverage = 95;
 
-    static async Task<int> Main(string[] args)
+    /// <summary>Where mods are downloaded from (`--thunderstore <url>`; the Builder's own tests serve them locally).</summary>
+    internal static string Thunderstore = "https://thunderstore.io";
+
+    internal static async Task<int> Main(string[] args)
     {
-        var root = FindRoot();
         var command = args.Length > 0 && !args[0].StartsWith("--") ? args[0] : "build";
+        Thunderstore = Option(args, "--thunderstore") ?? Thunderstore;
+        // the words of the command, without the options and their values
+        var words = args.Where((a, i) => !a.StartsWith("--") && (i == 0 || !args[i - 1].StartsWith("--") || args[i - 1] == "--bump")).ToList();
         try
         {
+            var root = FindRoot();
             switch (command)
             {
                 case "build":
                     Bump = args.Contains("--bump");
                     return await Build(root, Option(args, "--published"), Option(args, "--base-url") ?? DefaultBaseUrl);
                 case "new":
-                    if (args.Length != 3) throw new Problem("usage: new <community> <Namespace-ModName>");
-                    New(root, args[1], args[2]);
+                    if (words.Count != 3) throw new Problem("usage: new <community> <Namespace-ModName>");
+                    New(root, words[1], words[2]);
                     return 0;
                 case "describe":
-                    if (args.Length < 2) throw new Problem("usage: describe <community> [Namespace.Type ...]");
-                    await Describe(root, args[1], args.Skip(2).ToList());
+                    if (words.Count < 2) throw new Problem("usage: describe <community> [Namespace.Type ...]");
+                    await Describe(root, words[1], words.Skip(2).ToList());
                     return 0;
                 default:
                     throw new Problem("unknown command " + command);
@@ -56,19 +62,19 @@ static class Program
         }
     }
 
-    sealed class Problem(string message) : Exception(message);
+    internal sealed class Problem(string message) : Exception(message);
 
     /// With --bump: an adapter whose sources changed since its published version gets the next
     /// patch version written into its adapter.json (the CI commits that back).
-    static bool Bump;
+    internal static bool Bump;
 
-    static string? Option(string[] args, string name)
+    internal static string? Option(string[] args, string name)
     {
         var i = Array.IndexOf(args, name);
         return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
     }
 
-    static string FindRoot()
+    internal static string FindRoot()
     {
         for (var d = new DirectoryInfo(Environment.CurrentDirectory); d != null; d = d.Parent)
             if (Directory.Exists(Path.Combine(d.FullName, "games")) && Directory.Exists(Path.Combine(d.FullName, "lib"))) return d.FullName;
@@ -77,7 +83,7 @@ static class Program
 
     // ------------------------------------------------------------------------------------- build
 
-    static async Task<int> Build(string root, string? publishedFile, string baseUrl)
+    internal static async Task<int> Build(string root, string? publishedFile, string baseUrl)
     {
         // what is out already, by package name: a published version is never built again
         var published = new Dictionary<string, JsonObject>();
@@ -101,7 +107,11 @@ static class Program
         Section("Library");
         try
         {
-            Run(root, "dotnet", "run --project lib/tests -c Release");
+            // its checks, counting the lines of KastrelConnect.cs they run (not those of the checks themselves)
+            Run(root, "dotnet", "tool restore");
+            Run(root, "dotnet", "build lib/tests -c Debug -o build/lib-tests");
+            Run(root, "dotnet", "coverlet build/lib-tests/LibTests.dll --target dotnet --targetargs build/lib-tests/LibTests.dll --include [LibTests]* --include-test-assembly "
+                + $"--exclude-by-file **/lib/tests/Program.cs --threshold {Coverage} --threshold-type line --output build/lib-coverage/");
             Run(root, "dotnet", "build lib/net35 -c Release");
         }
         catch (Exception e)
@@ -122,7 +132,6 @@ static class Program
             Run(root, "dotnet", $"build tests -c Debug -p:DebugType=portable -o \"{tests}\"");
             // the tests, counting the lines of each adapter they run (with what it carries of kit/ and lib/):
             // fails when a test fails or less than 95 % of any adapter's lines ran
-            Run(root, "dotnet", "tool restore");
             Run(root, "dotnet", "coverlet build/tests/Tests.dll --target dotnet --targetargs build/tests/Tests.dll --include [Kastrel.*]* "
                 + $"--threshold {Coverage} --threshold-type line --threshold-stat minimum --output build/coverage/");
             standIns = Signatures.Read(new[] { Path.Combine(tests, "Tests.dll") });
@@ -176,7 +185,7 @@ static class Program
         return problems.Count == 0 ? 0 : 1;
     }
 
-    static async Task<JsonObject> BuildGame(string root, string dir, string community, HttpClient http,
+    internal static async Task<JsonObject> BuildGame(string root, string dir, string community, HttpClient http,
         Dictionary<string, JsonObject> published, string baseUrl, string dist, List<string> problems,
         Signatures standIns, HashSet<string> modTypes)
     {
@@ -245,13 +254,13 @@ static class Program
         };
     }
 
-    static string? TryName(string adapterDir)
+    internal static string? TryName(string adapterDir)
     {
-        try { return "Kastrel-" + (string?)JsonNode.Parse(File.ReadAllText(Path.Combine(adapterDir, "adapter.json")))!["name"]; }
+        try { return (string?)JsonNode.Parse(File.ReadAllText(Path.Combine(adapterDir, "adapter.json")))!["name"] is string name ? "Kastrel-" + name : null; }
         catch (Exception) { return null; }
     }
 
-    static (JsonObject Entry, string Name) BuildAdapter(string root, string dir, string community, string modDir, string modVersion,
+    internal static (JsonObject Entry, string Name) BuildAdapter(string root, string dir, string community, string modDir, string modVersion,
         Dictionary<string, JsonObject> published, string baseUrl, string dist, Signatures standIns)
     {
         var adapterJson = Path.Combine(dir, "adapter.json");
@@ -336,7 +345,7 @@ static class Program
 
     /// Hash over everything that goes into an adapter's DLL: its own sources, adapter.json without
     /// the version, the kit, the library and the shared build file. Line endings do not count.
-    static string SourceHash(string root, string dir)
+    internal static string SourceHash(string root, string dir)
     {
         var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
             .Where(f => !f.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(p => p is "bin" or "obj"))
@@ -362,7 +371,7 @@ static class Program
         return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
     }
 
-    static int Compare(string a, string b)
+    internal static int Compare(string a, string b)
     {
         var x = a.Split('.').Select(int.Parse).ToArray();
         var y = b.Split('.').Select(int.Parse).ToArray();
@@ -370,23 +379,23 @@ static class Program
         return 0;
     }
 
-    static string NextPatch(string v)
+    internal static string NextPatch(string v)
     {
         var p = v.Split('.').Select(int.Parse).ToArray();
         return $"{p[0]}.{p[1]}.{p[2] + 1}";
     }
 
-    static void Entry(ZipArchive zip, string name, string text)
+    internal static void Entry(ZipArchive zip, string name, string text)
     {
         using var w = new StreamWriter(zip.CreateEntry(name).Open());
         w.Write(text);
     }
 
     /// <summary>Downloads the newest version of a Thunderstore package (once) and returns its version and folder.</summary>
-    static async Task<(string Version, string Dir)> FetchMod(HttpClient http, string mod, string refs)
+    internal static async Task<(string Version, string Dir)> FetchMod(HttpClient http, string mod, string refs)
     {
         var dash = mod.IndexOf('-');
-        var info = JsonNode.Parse(await http.GetStringAsync($"https://thunderstore.io/api/experimental/package/{mod[..dash]}/{mod[(dash + 1)..]}/"))!;
+        var info = JsonNode.Parse(await http.GetStringAsync($"{Thunderstore.TrimEnd('/')}/api/experimental/package/{mod[..dash]}/{mod[(dash + 1)..]}/"))!;
         var latest = info["latest"]!;
         var version = (string)latest["version_number"]!;
         var dir = Path.Combine(refs, mod + "-" + version);
@@ -446,7 +455,7 @@ static class Program
         return missing;
     }
 
-    static string FullName(MetadataReader md, TypeDefinition t)
+    internal static string FullName(MetadataReader md, TypeDefinition t)
     {
         var name = md.GetString(t.Name);
         if (t.IsNested) return FullName(md, md.GetTypeDefinition(t.GetDeclaringType())) + "+" + name;
@@ -454,21 +463,30 @@ static class Program
         return ns.Length == 0 ? name : ns + "." + name;
     }
 
-    static string? BaseName(MetadataReader md, EntityHandle h)
+    internal static string? BaseName(MetadataReader md, EntityHandle h)
     {
         if (h.IsNil) return null;
         if (h.Kind == HandleKind.TypeDefinition) return FullName(md, md.GetTypeDefinition((TypeDefinitionHandle)h));
-        if (h.Kind != HandleKind.TypeReference) return null;
+        if (h.Kind == HandleKind.TypeSpecification)
+        {
+            // a generic base such as Singleton<Manager>: its members are those of Singleton`1
+            var blob = md.GetBlobReader(md.GetTypeSpecification((TypeSpecificationHandle)h).Signature);
+            if (blob.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance) return null;
+            blob.ReadSignatureTypeCode();
+            return BaseName(md, blob.ReadTypeHandle());
+        }
         var tr = md.GetTypeReference((TypeReferenceHandle)h);
-        var ns = md.GetString(tr.Namespace);
         var name = md.GetString(tr.Name);
+        // a nested type of another assembly, written like FullName writes nested types
+        if (tr.ResolutionScope.Kind == HandleKind.TypeReference) return BaseName(md, (TypeReferenceHandle)tr.ResolutionScope) + "+" + name;
+        var ns = md.GetString(tr.Namespace);
         return ns.Length == 0 ? name : ns + "." + name;
     }
 
     // ---------------------------------------------------------------------------------- describe
 
     /// <summary>Prints the newest version's types, or the members of the named ones as the stand-in check writes them.</summary>
-    static async Task Describe(string root, string community, List<string> types)
+    internal static async Task Describe(string root, string community, List<string> types)
     {
         var manifest = Path.Combine(root, "games", community, "manifest.json");
         if (!File.Exists(manifest)) throw new Problem("no games/" + community + "/manifest.json");
@@ -494,7 +512,7 @@ static class Program
 
     // --------------------------------------------------------------------------------------- new
 
-    static void New(string root, string community, string mod)
+    internal static void New(string root, string community, string mod)
     {
         if (!Community.IsMatch(community)) throw new Problem("community must look like lethal-company");
         if (!ModId.IsMatch(mod)) throw new Problem("mod must be Namespace-Name as on Thunderstore");
@@ -608,13 +626,13 @@ static class Program
 
     // ------------------------------------------------------------------------------------ helpers
 
-    static void Section(string title)
+    internal static void Section(string title)
     {
         Console.WriteLine();
         Console.WriteLine("== " + title);
     }
 
-    static void Run(string dir, string exe, string args)
+    internal static void Run(string dir, string exe, string args)
     {
         var psi = new System.Diagnostics.ProcessStartInfo(exe, args) { WorkingDirectory = dir, UseShellExecute = false };
         using var p = System.Diagnostics.Process.Start(psi)!;

@@ -46,7 +46,21 @@ Needs the .NET SDK 8 or newer.
 dotnet run --project tools/Builder -- build
 ```
 
-runs the library checks and the adapter tests (they have to run at least 95 % of every adapter's lines), builds every adapter, checks it and its stand-ins against the newest version of its mod and writes the packages and `index.json` to `dist/`. Pull requests run the same without publishing.
+runs the library checks and the adapter tests, builds every adapter, checks it and its stand-ins against the newest version of its mod and writes the packages and `index.json` to `dist/`. Pull requests run the same without publishing.
+
+Everything here is tested, and the tests have to run at least 95 % of the lines of each part, or the build fails:
+
+- `lib/KastrelConnect.cs`: `lib/tests`;
+- every adapter, with its copy of the kit and the library: `tests/` (see [tests/README.md](tests/README.md));
+- the Builder: `tools/BuilderTests`, its parts one by one and whole builds of a copy of this repository against a Thunderstore served on the computer. It takes a few minutes and runs before every build in CI:
+
+```
+dotnet tool restore
+dotnet build tools/BuilderTests -c Debug -o build/builder-tests
+dotnet coverlet build/builder-tests/BuilderTests.dll --target dotnet --targetargs build/builder-tests/BuilderTests.dll --include "[Builder]*" --threshold 95 --threshold-type line
+```
+
+Test code itself is not counted.
 
 ## Publishing
 
