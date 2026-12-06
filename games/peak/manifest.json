@@ -1,0 +1,8 @@
+{
+  "archipelagoGame": "PEAK",
+  "mod": "PeakArchipelago-PEAKPELAGO",
+  "hostOnly": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "PEAK_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects PEAKPELAGO, the Archipelago mod for PEAK, to the room set in Kastrel, without its page in the pause menu.",
+  "requires": [
+    "Peak.AP.PeakArchipelagoPlugin::_instance",
+    "Peak.AP.PeakArchipelagoPlugin::Status",
+    "Peak.AP.PeakArchipelagoPlugin::_isConnecting",
+    "Peak.AP.PeakArchipelagoPlugin::SetConnectionDetails",
+    "Peak.AP.PeakArchipelagoPlugin::Connect"
+  ]
+}
