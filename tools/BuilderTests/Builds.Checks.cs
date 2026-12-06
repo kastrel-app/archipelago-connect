@@ -129,19 +129,19 @@ namespace Kastrel.Connect.Build.Tests
             Games(root, temp, store, Published(publishedFile));
 
             Section("a build when one mod cannot be fetched and another changed");
-            var (repoMod, lcMod) = (mods["repo"], mods["lethal-company"]);
-            var (repoPackage, lcPackage) = (store.Packages[repoMod], store.Packages[lcMod]);
+            var repoMod = mods["repo"];
+            var before = new Dictionary<string, (string, Func<byte[]>)>(store.Packages);
             store.Packages.Remove(repoMod);
-            // a new version that is no longer like the stand-ins (it has a RepoAP.Plugin of its own and nothing of APLC)
-            store.Packages[lcMod] = ("10.0.0", () => Thunderstore.Zip(Self));
+            // a new version that is no longer like the stand-ins (it has a RepoAP.Plugin of its own and nothing of APLC);
+            // the other games' mods too, or their packages (the stand-ins, every game's) would still hold APLC's types
+            foreach (var mod in mods.Values.Where(m => m != repoMod)) store.Packages[mod] = ("10.0.0", () => Thunderstore.Zip(Self));
             text = Output(() => Run("build", "--published", publishedFile, "--bump", "--base-url", BaseUrl), out code);
             Same("fails", 1, code);
             index = Json(Path.Combine(dist, "index.json"));
             Same("what is published stays in the index", Json(publishedFile)["games"].ToJsonString(), index["games"].ToJsonString());
             Check("and says so", text.Contains("keeping the published entry") && text.Contains("FAILED repo: ") && text.Contains("FAILED lethal-company: "), text);
             Check("stand-ins no mod has checked nothing, which fails too", text.Contains("FAILED tests: the stand-in APLC.APLCNetworking matches no type of any mod"));
-            store.Packages[repoMod] = repoPackage;
-            store.Packages[lcMod] = lcPackage;
+            foreach (var (mod, package) in before) store.Packages[mod] = package;
         }
 
         /// <summary>One adapter at a time, in the copy of this repository that was built whole just before.</summary>
