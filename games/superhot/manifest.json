@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "SUPERHOT",
+  "mod": "Archihot-SuperhotArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

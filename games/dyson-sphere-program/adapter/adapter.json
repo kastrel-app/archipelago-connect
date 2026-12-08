@@ -1,0 +1,17 @@
+{
+  "name": "DSP_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects DSP_AP, the Archipelago mod for Dyson Sphere Program, to the room set in Kastrel, without its box in the corner of the screen.",
+  "framework": "net472",
+  "requires": [
+    "DSP_AP.PluginUI::DrawStatusUI",
+    "DSP_AP.Plugin::ArchipelagoClient",
+    "DSP_AP.Archipelago.ArchipelagoClient::Authenticated",
+    "DSP_AP.Archipelago.ArchipelagoClient::attemptingConnection",
+    "DSP_AP.Archipelago.ArchipelagoClient::ServerData",
+    "DSP_AP.Archipelago.ArchipelagoClient::Connect",
+    "DSP_AP.Archipelago.ArchipelagoData::Uri",
+    "DSP_AP.Archipelago.ArchipelagoData::SlotName",
+    "DSP_AP.Archipelago.ArchipelagoData::Password"
+  ]
+}

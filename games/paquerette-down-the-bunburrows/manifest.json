@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Paquerette Down The Bunburrows",
+  "mod": "BNYSmod-Bunject_Archipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "RhythmDoctor_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects RhythmDoctor.Archipelago, the Archipelago mod for Rhythm Doctor, to the room set in Kastrel, without typing into its login box.",
+  "requires": [
+    "RhythmDoctor.Archipelago.Plugin::StoryClient",
+    "RhythmDoctor.Archipelago.Client.Mode::Main",
+    "RhythmDoctor.Archipelago.Client.LoginInformation::.ctor",
+    "RhythmDoctor.Archipelago.Configuration::PriorLoginInformation",
+    "RhythmDoctor.Archipelago.Patches.Menu.ArchipelagoLoginPatch::ConstructArchipelagoMenuPatch",
+    "RhythmDoctor.Archipelago.Patches.Menu.ArchipelagoLoginPatch::OverrideLibraryButtonPatch"
+  ]
+}

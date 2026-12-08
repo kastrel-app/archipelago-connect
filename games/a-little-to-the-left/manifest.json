@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "A Little to the Left",
+  "mod": "drohack-A_Little_to_the_Left_Archipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

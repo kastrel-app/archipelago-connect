@@ -1,0 +1,16 @@
+{
+  "name": "Bendy_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects Bendy and the Archipelago Machine, the Archipelago mod for Bendy and the Ink Machine, to the room set in Kastrel, without its connection box.",
+  "framework": "net472",
+  "requires": [
+    "BendyAndTheArchipelagoMachine.BendyAndTheArchipelagoMachine::ArchipelagoClient",
+    "BendyAndTheArchipelagoMachine.Archipelago.Client::authenticated",
+    "BendyAndTheArchipelagoMachine.Archipelago.Client::attemptingConnection",
+    "BendyAndTheArchipelagoMachine.Archipelago.Client::serverData",
+    "BendyAndTheArchipelagoMachine.Archipelago.Client::Connect",
+    "BendyAndTheArchipelagoMachine.Archipelago.ArchipelagoData::Uri",
+    "BendyAndTheArchipelagoMachine.Archipelago.ArchipelagoData::SlotName",
+    "BendyAndTheArchipelagoMachine.Archipelago.ArchipelagoData::Password"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "TCG_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects TCG_AP_Client, the Archipelago mod for TCG Card Shop Simulator, to the room set in Kastrel, without its window on the title screen.",
+  "requires": [
+    "ApClient.Util::SetTitleInteractable",
+    "ApClient.Plugin::ArchipelagoHandler",
+    "ApClient.Plugin::ConnectAsync",
+    "ApClient.Archipelago.ArchipelagoHandler::IsConnected",
+    "ApClient.UI.ConnectionMenu::_instance",
+    "ApClient.UI.ConnectionMenu::state",
+    "ApClient.UI.ConnectionMenu::ButtonInteractable",
+    "ApClient.UI.ConnectionMenu::SetState"
+  ]
+}

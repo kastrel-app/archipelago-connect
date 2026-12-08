@@ -1,0 +1,13 @@
+{
+  "name": "Gungeon_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects ArchipelaGun, the Archipelago mod for Enter the Gungeon, to the room set in Kastrel, without typing connect into the Archipelagun's menu.",
+  "requires": [
+    "ArchiGungeon.GungeonEventHandlers.GungeonPlayerEventListener::OnArchipelagunPickup",
+    "ArchiGungeon.ArchipelaGunPlugin::isInit",
+    "ArchiGungeon.ArchipelagoServer.SessionHandler::Session",
+    "ArchiGungeon.ArchipelagoServer.SessionHandler::ArchipelagoConnect",
+    "Archipelago.MultiClient.Net.ArchipelagoSession::Socket",
+    "Archipelago.MultiClient.Net.Helpers.IArchipelagoSocketHelper::Connected"
+  ]
+}

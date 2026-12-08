@@ -1,0 +1,11 @@
+{
+  "archipelagoGame": "GTFO (Vanilla)",
+  "mod": "RoboRyGuy-Archipelago",
+  "checkAlso": ["RoboRyGuy-ArchipelagoCore"],
+  "hostOnly": true,
+  "untested": true,
+  "companions": [
+    { "source": "thunderstore", "package": "BepInEx-BepInExPack_GTFO" },
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

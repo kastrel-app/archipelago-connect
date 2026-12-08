@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Blue Prince",
+  "mod": "BluePrinceArchipelago-BluePrinceArchipelagoBepInEx",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

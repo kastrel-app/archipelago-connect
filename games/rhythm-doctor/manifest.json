@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Rhythm Doctor",
+  "mod": "nfrm-Archipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

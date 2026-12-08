@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Content Warning",
+  "mod": "Faust-ContentWarningArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

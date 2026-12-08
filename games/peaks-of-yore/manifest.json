@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Peaks of Yore",
+  "mod": "c0der23-PeaksOfArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

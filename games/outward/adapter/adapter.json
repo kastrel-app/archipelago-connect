@@ -1,0 +1,14 @@
+{
+  "name": "Outward_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects Outward Archipelago to the room set in Kastrel, without editing the mod's config file.",
+  "framework": "net472",
+  "requires": [
+    "OutwardArchipelago.Archipelago.ArchipelagoConnector::Instance",
+    "OutwardArchipelago.Archipelago.ArchipelagoConnector::IsConnected",
+    "OutwardArchipelago.Archipelago.ArchipelagoConnector::Host",
+    "OutwardArchipelago.Archipelago.ArchipelagoConnector::Port",
+    "OutwardArchipelago.Archipelago.ArchipelagoConnector::SlotName",
+    "OutwardArchipelago.Archipelago.ArchipelagoConnector::Password"
+  ]
+}

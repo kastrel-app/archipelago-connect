@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "IAmYourBeast",
+  "mod": "Petiboy7-Archipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

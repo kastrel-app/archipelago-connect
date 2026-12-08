@@ -1,0 +1,18 @@
+{
+  "name": "TFWR_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects the Archipelago mod for The Farmer Was Replaced to the room set in Kastrel, without its settings window.",
+  "framework": "net472",
+  "requires": [
+    "com.seadoggie.TFWRArchipelago.Service.GameService::Load",
+    "com.seadoggie.TFWRArchipelago.UI.ArchipelagoSettingsGUI::OnGUI",
+    "com.seadoggie.TFWRArchipelago.UI.ArchipelagoSettingsGUI::_state",
+    "com.seadoggie.TFWRArchipelago.UI.ArchipelagoSettingsGUI::_archUrl",
+    "com.seadoggie.TFWRArchipelago.UI.ArchipelagoSettingsGUI::_archPort",
+    "com.seadoggie.TFWRArchipelago.UI.ArchipelagoSettingsGUI::_archUsername",
+    "com.seadoggie.TFWRArchipelago.UI.ArchipelagoSettingsGUI::_archPassword",
+    "com.seadoggie.TFWRArchipelago.UI.ArchipelagoSettingsGUI::SaveChanges",
+    "com.seadoggie.TFWRArchipelago.Plugin::Instance",
+    "com.seadoggie.TFWRArchipelago.Plugin::Enabled"
+  ]
+}

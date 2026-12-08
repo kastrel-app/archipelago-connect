@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Against the Storm",
+  "mod": "ATS_for_AP_Team-Against_The_Storm_for_Archipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Bunject_Archipelago_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects Bunject Archipelago, the Archipelago mod for Paquerette Down the Bunburrows, to the room set in Kastrel, without its page in the Bunject window.",
+  "requires": [
+    "Bunject.Archipelago.ArchipelagoPlugin::Instance",
+    "Bunject.Archipelago.ArchipelagoPlugin::ArchipelagoClient",
+    "Bunject.Archipelago.UI.ArchipelagoMenu::DrawMenuOptions",
+    "Bunject.Archipelago.UI.ArchipelagoMenu::OnConnect",
+    "Bunject.Archipelago.UI.ArchipelagoMenu::Uri",
+    "Bunject.Archipelago.UI.ArchipelagoMenu::SlotName",
+    "Bunject.Archipelago.UI.ArchipelagoMenu::Password"
+  ]
+}

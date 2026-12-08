@@ -1,0 +1,15 @@
+{
+  "name": "KeyWe_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects KeyWe Archipelago to the room set in Kastrel, without filling in its login window.",
+  "requires": [
+    "KeyWe_AP_Client.LoginMenuHandler+MessageWindow_Patch::Opened_Postfix",
+    "KeyWe_AP_Client.LoginMenuHandler+MessageWindow_Patch::Yup_Prefix",
+    "KeyWe_AP_Client.LoginMenuHandler::_server",
+    "KeyWe_AP_Client.LoginMenuHandler::_port",
+    "KeyWe_AP_Client.LoginMenuHandler::_slotName",
+    "KeyWe_AP_Client.LoginMenuHandler::_password",
+    "KeyWe_AP_Client.ArchipelagoHandler::IsConnected",
+    "KeyWe_AP_Client.ArchipelagoHandler::IsConnecting"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Bomb Rush Cyberfunk",
+  "mod": "TRPG-BRC_Archipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

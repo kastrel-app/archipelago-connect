@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Soulstone Survivors",
+  "mod": "MrPikabou-SoulstoneArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Hot Lava",
+  "mod": "Bongo9911-HotLavaArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Word Play",
+  "mod": "TechnicalityCreations-WordPlayArchipelagoMod",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

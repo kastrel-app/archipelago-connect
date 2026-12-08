@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Outward: Definitive Edition",
+  "mod": "jimothy-OutwardArchipelago",
+  "hostOnly": true,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

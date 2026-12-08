@@ -1,0 +1,12 @@
+{
+  "name": "Skul_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects SkulAPMod, the Archipelago mod for Skul: The Hero Slayer, to the room set in Kastrel, without typing in its connection window.",
+  "framework": "net472",
+  "requires": [
+    "SkulAPMod.SkulAPMod::CreateUI",
+    "SkulAPMod.SkulAPMod::APClient",
+    "SkulAPMod.ArchipelagoClient::IsConnected",
+    "SkulAPMod.ArchipelagoClient::Connect"
+  ]
+}

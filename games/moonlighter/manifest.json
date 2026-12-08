@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Moonlighter",
+  "mod": "FeluciaPS-MoonlighterAPMod",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

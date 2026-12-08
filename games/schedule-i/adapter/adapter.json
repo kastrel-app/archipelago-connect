@@ -1,0 +1,13 @@
+{
+  "name": "Narcopelago_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects Narcopelago, the Archipelago mod for Schedule I, to the room set in Kastrel, without its panel in the main menu.",
+  "requires": [
+    "Narcopelago.Core::OnSceneWasLoaded",
+    "Narcopelago.NarcopelagoConfig::Category",
+    "Narcopelago.ConnectionHandler::CurrentSession",
+    "Narcopelago.ConnectionHandler::HandleConnect",
+    "Archipelago.MultiClient.Net.ArchipelagoSession::Socket",
+    "Archipelago.MultiClient.Net.Helpers.IArchipelagoSocketHelper::Connected"
+  ]
+}

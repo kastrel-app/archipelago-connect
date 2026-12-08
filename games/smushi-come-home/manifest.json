@@ -1,0 +1,10 @@
+{
+  "archipelagoGame": "Smushi Come Home",
+  "mod": "xMcacutt-Smushi_Archipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "thunderstore", "package": "BepInEx-BepInExPack" },
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

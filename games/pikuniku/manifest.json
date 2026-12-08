@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Pikuniku",
+  "mod": "Jeffdev-PikunikuArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

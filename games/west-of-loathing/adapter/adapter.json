@@ -1,0 +1,16 @@
+{
+  "name": "WestOfLoathing_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects WOLAP, the Archipelago mod for West of Loathing, to the room set in Kastrel, without its settings box on the title screen.",
+  "framework": "net472",
+  "requires": [
+    "WOLAP.WolapPlugin::Archipelago",
+    "WOLAP.WolapPlugin::UIManager",
+    "WOLAP.UIManager::CreateAPConnectionBox",
+    "WOLAP.UIManager::EnableEditingAPSettings",
+    "WOLAP.UIManager::ConnectionInProgress",
+    "WOLAP.UIManager::ConnectRoutine",
+    "WOLAP.ArchipelagoClient::IsConnected",
+    "WOLAP.ArchipelagoClient::CreateSession"
+  ]
+}

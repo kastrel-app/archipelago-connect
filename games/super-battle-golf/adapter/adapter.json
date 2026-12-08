@@ -1,0 +1,10 @@
+{
+  "name": "SBG_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects SBG Archipelago, the Archipelago mod for Super Battle Golf, to the room set in Kastrel, without its apConnect console command.",
+  "requires": [
+    "SbgArchipelago.Plugin::Client",
+    "SbgArchipelago.Ap.ApClient::State",
+    "SbgArchipelago.Commands.ApCommands::ApConnect"
+  ]
+}

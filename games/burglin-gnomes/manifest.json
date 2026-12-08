@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Burglin' Gnomes",
+  "mod": "Archipelagoteam-ArchipelagoClient",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

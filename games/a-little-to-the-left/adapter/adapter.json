@@ -1,0 +1,13 @@
+{
+  "name": "ALTTL_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects the Archipelago mod for A Little to the Left to the room set in Kastrel, without its Archipelago dialog.",
+  "requires": [
+    "ALTTLArchipelago.Plugin::IsConnected",
+    "ALTTLArchipelago.Plugin::IsConnecting",
+    "ALTTLArchipelago.Plugin::HostSetting",
+    "ALTTLArchipelago.Plugin::PortSetting",
+    "ALTTLArchipelago.Plugin::ApplySettings",
+    "ALTTLArchipelago.Plugin::ConnectNow"
+  ]
+}

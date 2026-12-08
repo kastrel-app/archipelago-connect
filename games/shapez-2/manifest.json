@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "shapez 2",
+  "mod": "BlastSlimey-2hapezipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "CloverPit",
+  "mod": "Syntheal-CloverPit_Archipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

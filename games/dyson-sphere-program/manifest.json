@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Dyson Sphere Program",
+  "mod": "BloodStainedCrow-DSPArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

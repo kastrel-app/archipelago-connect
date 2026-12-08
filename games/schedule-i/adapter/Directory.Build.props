@@ -1,0 +1,4 @@
+<Project>
+  <!-- the kit this adapter is built with: the one its project file is named after -->
+  <Import Project="$(MSBuildThisFileDirectory)..\..\..\kits\$(MSBuildProjectName)\Adapter.props" />
+</Project>

@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "White Knuckle",
+  "mod": "ConcreteConsumer-WhiteKnuckleArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

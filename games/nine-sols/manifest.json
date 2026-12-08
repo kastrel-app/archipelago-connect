@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Nine Sols",
+  "mod": "Ixrec-ArchipelagoRandomizer",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

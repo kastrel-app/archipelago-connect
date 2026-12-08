@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Return of the Obra Dinn",
+  "mod": "wkcheezy-ObraDinnArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

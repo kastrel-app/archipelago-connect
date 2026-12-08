@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Crashout Crew",
+  "mod": "xMcacutt-CrashoutCrewArchipelagoClient",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

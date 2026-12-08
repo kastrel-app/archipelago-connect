@@ -1,0 +1,10 @@
+{
+  "archipelagoGame": "Very Very Valet",
+  "mod": "xMcacutt-Parkipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "thunderstore", "package": "BepInEx-BepInExPack" },
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

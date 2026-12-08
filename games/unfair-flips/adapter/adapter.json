@@ -1,0 +1,13 @@
+{
+  "name": "UnfairFlips_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects the Archipelago mod for Unfair Flips to the room set in Kastrel, without its F1 connection window.",
+  "requires": [
+    "UnfairFlipsAPMod.GameHandler+CoinFlip_Patch::Start_Postfix",
+    "UnfairFlipsAPMod.UnfairFlipsAPMod::ArchipelagoHandler",
+    "UnfairFlipsAPMod.ArchipelagoHandler::IsConnected",
+    "UnfairFlipsAPMod.ArchipelagoHandler::IsConnecting",
+    "UnfairFlipsAPMod.ArchipelagoHandler::CreateSession",
+    "UnfairFlipsAPMod.ArchipelagoHandler::Connect"
+  ]
+}

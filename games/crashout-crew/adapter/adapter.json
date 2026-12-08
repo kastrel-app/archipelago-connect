@@ -1,0 +1,19 @@
+{
+  "name": "CrashoutCrew_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects the Archipelago client for Crashout Crew to the room set in Kastrel, without the fields in the options menu.",
+  "requires": [
+    "CrashoutCrew_APClient.Patches.Title_Patches::Start",
+    "CrashoutCrew_APClient.Patches.Title_Patches::HandleConnected",
+    "CrashoutCrew_APClient.Patches.Title_Patches::HandleConnectionFailed",
+    "CrashoutCrew_APClient.Patches.Options_Patches::AddGameSettings",
+    "CrashoutCrew_APClient.ArchipelagoHandler::Instance",
+    "CrashoutCrew_APClient.ArchipelagoHandler::IsConnected",
+    "CrashoutCrew_APClient.ArchipelagoHandler::connectionFinished",
+    "CrashoutCrew_APClient.ArchipelagoHandler::CreateSession",
+    "CrashoutCrew_APClient.ArchipelagoHandler::OnConnected",
+    "CrashoutCrew_APClient.ArchipelagoHandler::OnConnectionFailed",
+    "CrashoutCrew_APClient.ArchipelagoHandler::Connect",
+    "CrashoutCrew_APClient.ArchipelagoHandler::Reset"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "SoulstoneSurvivors_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects SoulstoneArchipelago, the Archipelago mod for Soulstone Survivors, to the room set in Kastrel, without its F8 panel.",
+  "requires": [
+    "SoulstoneAP.ApRuntime::Update",
+    "SoulstoneAP.ApRuntime::Instance",
+    "SoulstoneAP.ApRuntime::IsRunning",
+    "SoulstoneAP.ApRuntime::ServerLabel",
+    "SoulstoneAP.ApRuntime::Connect",
+    "SoulstoneAP.Plugin::Server",
+    "SoulstoneAP.Plugin::Slot",
+    "SoulstoneAP.Plugin::Password",
+    "SoulstoneAP.Plugin::Instance"
+  ]
+}

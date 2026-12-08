@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Skul: The Hero Slayer",
+  "mod": "Jeffdev-SkulAPMod",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "Cuphead_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects CupheadArchipelago, the Archipelago mod for Cuphead, to the room set in Kastrel, without its setup menu on the save slot screen.",
+  "requires": [
+    "CupheadArchipelago.AP.APClient::CreateAndStartArchipelagoSession",
+    "CupheadArchipelago.AP.APClient::SetupArchipelagoSession",
+    "CupheadArchipelago.AP.APClient::IsTryingSessionConnect",
+    "CupheadArchipelago.AP.Data.APData::SData",
+    "CupheadArchipelago.AP.Data.APData::address",
+    "CupheadArchipelago.AP.Data.APData::port",
+    "CupheadArchipelago.AP.Data.APData::player",
+    "CupheadArchipelago.AP.Data.APData::password"
+  ]
+}

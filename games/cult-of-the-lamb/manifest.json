@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Cult of the Lamb",
+  "mod": "chichi2020-Archipelago_CultOfTheLamb",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Hollow Knight: Silksong",
+  "mod": "BatAtVideoGames-SilksongArchipelagoRandomizer",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

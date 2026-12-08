@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Bendy and the Ink Machine",
+  "mod": "Lorecrafter703-Bendy_and_the_Archipelago_Machine",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Valheim",
+  "mod": "ShadeNoob-ValheimArchipelagoRandomizer",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

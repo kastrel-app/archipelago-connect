@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Atlyss",
+  "mod": "blitz0070-AtlyssArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

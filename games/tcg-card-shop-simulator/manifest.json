@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "TCG Card Shop Simulator",
+  "mod": "FyreDay-TCG_AP_Client",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

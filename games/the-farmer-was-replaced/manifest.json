@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "The Farmer Was Replaced",
+  "mod": "Seadoggie-Archipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

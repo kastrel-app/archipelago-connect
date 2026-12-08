@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Enter The Gungeon",
+  "mod": "MaoBoulve-ArchipelaGun_Multiworld_Randomizer",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

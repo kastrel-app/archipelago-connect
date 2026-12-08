@@ -1,0 +1,14 @@
+{
+  "name": "PeaksOfYore_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects Peaks of Archipelago, the Archipelago mod for Peaks of Yore, to the room set in Kastrel, without its login screen.",
+  "framework": "net472",
+  "requires": [
+    "PeaksOfArchipelago.PeaksOfArchipelago::Instance",
+    "PeaksOfArchipelago.PeaksOfArchipelago::SaveUserCredentials",
+    "PeaksOfArchipelago.UI.LoginUI::CreateLoginUI",
+    "PeaksOfArchipelago.UI.LoginUI::panel",
+    "PeaksOfArchipelago.UI.LoginUI::isConnecting",
+    "PeaksOfArchipelago.UI.LoginUI::OnConnectClickedAsync"
+  ]
+}

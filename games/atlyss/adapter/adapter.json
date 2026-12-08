@@ -1,0 +1,19 @@
+{
+  "name": "ATLYSS_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects Atlyss Archipelago, the Archipelago mod for ATLYSS, to the room set in Kastrel, without its settings tab and F5.",
+  "framework": "net472",
+  "requires": [
+    "AtlyssArchipelagoWIP.AtlyssArchipelagoPlugin::Update",
+    "AtlyssArchipelagoWIP.AtlyssArchipelagoPlugin::CanConnectNow",
+    "AtlyssArchipelagoWIP.AtlyssArchipelagoPlugin::TryConnect",
+    "AtlyssArchipelagoWIP.AtlyssArchipelagoPlugin::connected",
+    "AtlyssArchipelagoWIP.AtlyssArchipelagoPlugin::connecting",
+    "AtlyssArchipelagoWIP.AtlyssArchipelagoPlugin::cfgServer",
+    "AtlyssArchipelagoWIP.AtlyssArchipelagoPlugin::cfgSlot",
+    "AtlyssArchipelagoWIP.AtlyssArchipelagoPlugin::cfgPassword",
+    "AtlyssArchipelagoWIP.AtlyssArchipelagoPlugin::apServer",
+    "AtlyssArchipelagoWIP.AtlyssArchipelagoPlugin::apSlot",
+    "AtlyssArchipelagoWIP.AtlyssArchipelagoPlugin::apPassword"
+  ]
+}

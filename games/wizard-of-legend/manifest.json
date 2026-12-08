@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Wizard of Legend",
+  "mod": "BDLP-WoLArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "BluePrince_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects BluePrinceArchipelago, the Archipelago mod for Blue Prince, to the room set in Kastrel, without its console.",
+  "requires": [
+    "BluePrinceArchipelago.Archipelago.ArchipelagoConsole::OnGUI",
+    "BluePrinceArchipelago.Plugin::ArchipelagoClient",
+    "BluePrinceArchipelago.Archipelago.ArchipelagoClient::Authenticated",
+    "BluePrinceArchipelago.Archipelago.ArchipelagoClient::ServerData",
+    "BluePrinceArchipelago.Archipelago.ArchipelagoClient::Connect",
+    "BluePrinceArchipelago.Archipelago.ArchipelagoData::Uri",
+    "BluePrinceArchipelago.Archipelago.ArchipelagoData::SlotName",
+    "BluePrinceArchipelago.Archipelago.ArchipelagoData::Password",
+    "BluePrinceArchipelago.Models.ConnectionData::.ctor",
+    "BluePrinceArchipelago.Models.ConnectionData::Uri",
+    "BluePrinceArchipelago.Models.ConnectionData::SlotName",
+    "BluePrinceArchipelago.Models.ConnectionData::Password",
+    "BluePrinceArchipelago.Utils.State::UpdateServerDetails"
+  ]
+}

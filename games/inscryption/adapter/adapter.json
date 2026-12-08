@@ -1,0 +1,17 @@
+{
+  "name": "Inscryption_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects ArchipelagoMod, the Archipelago mod for Inscryption, to the room set in Kastrel, without typing on its connect screen.",
+  "framework": "net472",
+  "requires": [
+    "Archipelago_Inscryption.Components.ArchipelagoUI::OnSaveFileSelected",
+    "Archipelago_Inscryption.Components.ArchipelagoUI::OnFileNameConfirmed",
+    "Archipelago_Inscryption.Components.ArchipelagoUI::OnConnectButtonPressed",
+    "Archipelago_Inscryption.Components.ArchipelagoUI::hostNameInputField",
+    "Archipelago_Inscryption.Components.ArchipelagoUI::portInputField",
+    "Archipelago_Inscryption.Components.ArchipelagoUI::slotNameInputField",
+    "Archipelago_Inscryption.Components.ArchipelagoUI::passwordInputField",
+    "Archipelago_Inscryption.Archipelago.ArchipelagoClient::IsConnected",
+    "Archipelago_Inscryption.Archipelago.ArchipelagoClient::IsConnecting"
+  ]
+}

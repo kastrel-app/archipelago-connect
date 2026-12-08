@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Easy Delivery Co.",
+  "mod": "Aeromaze-EasyDeliveryCoArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

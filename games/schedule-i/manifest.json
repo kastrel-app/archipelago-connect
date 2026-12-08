@@ -1,0 +1,10 @@
+{
+  "archipelagoGame": "Schedule I",
+  "mod": "Narcopelago-Narcopelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "thunderstore", "package": "LavaGang-MelonLoader" },
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

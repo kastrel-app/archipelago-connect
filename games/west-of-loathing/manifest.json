@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "West of Loathing",
+  "mod": "WOLAP-WOLAP",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

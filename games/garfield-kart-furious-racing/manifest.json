@@ -1,0 +1,9 @@
+{
+  "archipelagoGame": "Garfield Kart - Furious Racing",
+  "mod": "Jeffdev-GarfieldKartArchipelago",
+  "hostOnly": false,
+  "untested": true,
+  "companions": [
+    { "source": "kastrel", "path": "adapter" }
+  ]
+}

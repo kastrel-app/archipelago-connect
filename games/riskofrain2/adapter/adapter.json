@@ -1,0 +1,20 @@
+{
+  "name": "RiskOfRain2_Autoconnect",
+  "version": "1.0.0",
+  "description": "Connects the Archipelago mod for Risk of Rain 2 to the room set in Kastrel, without the connect panel in the lobby.",
+  "requires": [
+    "Archipelago.RiskOfRain2.UI.ArchipelagoConnectButtonController::CreateButton",
+    "Archipelago.RiskOfRain2.UI.ArchipelagoConnectButtonController::ConnectPanel",
+    "Archipelago.RiskOfRain2.ArchipelagoPlugin::Instance",
+    "Archipelago.RiskOfRain2.ArchipelagoPlugin::AP",
+    "Archipelago.RiskOfRain2.ArchipelagoPlugin::apServerUri",
+    "Archipelago.RiskOfRain2.ArchipelagoPlugin::apServerPort",
+    "Archipelago.RiskOfRain2.ArchipelagoPlugin::apSlotName",
+    "Archipelago.RiskOfRain2.ArchipelagoPlugin::apPassword",
+    "Archipelago.RiskOfRain2.ArchipelagoPlugin::OnClick_ConnectToArchipelagoWithButton",
+    "Archipelago.RiskOfRain2.ArchipelagoClient::session",
+    "Archipelago.RiskOfRain2.ArchipelagoClient::reconnecting",
+    "Archipelago.MultiClient.Net.ArchipelagoSession::Socket",
+    "Archipelago.MultiClient.Net.Helpers.IArchipelagoSocketHelper::Connected"
+  ]
+}

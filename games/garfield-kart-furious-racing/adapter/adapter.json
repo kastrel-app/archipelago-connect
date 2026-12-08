@@ -1,0 +1,18 @@
+{
+  "name": "GarfieldKart_Autoconnect",
+  "version": "1.0.0",
+  "framework": "net472",
+  "description": "Connects the Archipelago mod for Garfield Kart: Furious Racing to the room set in Kastrel, without typing into its panel on the title screen.",
+  "requires": [
+    "GarfieldKartAPMod.Helpers.ApConnectionPanel::Show",
+    "GarfieldKartAPMod.Helpers.ApConnectionPanel::instance",
+    "GarfieldKartAPMod.Helpers.ApConnectionPanel::CanLeaveTitle",
+    "GarfieldKartAPMod.Helpers.ApConnectionPanel::connecting",
+    "GarfieldKartAPMod.Helpers.ApConnectionPanel::Refresh",
+    "GarfieldKartAPMod.Helpers.ApConnectionPanel::OnConnectPressed",
+    "GarfieldKartAPMod.Helpers.ArchipelagoConnection::Host",
+    "GarfieldKartAPMod.Helpers.ArchipelagoConnection::Port",
+    "GarfieldKartAPMod.Helpers.ArchipelagoConnection::Slot",
+    "GarfieldKartAPMod.Helpers.ArchipelagoConnection::Password"
+  ]
+}
