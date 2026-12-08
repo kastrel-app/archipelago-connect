@@ -1,0 +1,10 @@
+{
+  "name": "{{name}}",
+  "version": "1.0.0",
+  "description": "Connects {{mod}} to the Archipelago room set in Kastrel.",
+  "dependencies": ["TODO: the Id in the mod's GDWeave/mods/<Id>/manifest.json"],
+  "requires": [
+    "res://TODO.gdc::TODO(parameter, names)",
+    "res://TODO.gdc::TODO(): TODO()"
+  ]
+}

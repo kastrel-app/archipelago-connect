@@ -1,0 +1,58 @@
+<Project>
+  <!--
+    BepInEx 6 in IL2CPP games: a BasePlugin on .NET 6. The build file of every adapter whose
+    project file is bepinex-il2cpp.csproj, in place of games/Directory.Build.props. Name and version
+    come from adapter.json. Adapters need no game or mod DLLs: they reach both by name
+    (kits/shared/Ref.cs), and they wait on a per frame method of the mod (Frame.cs).
+
+    Compiled against BepInEx 6.0.0-be.665, the oldest build in use (BepInExPack_GTFO 3.2.x); the
+    packs of the other games are be.755 and be.788, whose BasePlugin is the same and whose
+    BepInEx.Core has the same assembly version. The loader's DLLs are downloaded and referenced
+    directly, not as packages: BepInEx.Unity.IL2CPP as a package pulls in Cpp2IL, which is on no
+    feed this build uses. Nothing of them is copied into the output.
+  -->
+  <PropertyGroup>
+    <AdapterJson>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\adapter.json'))</AdapterJson>
+    <AdapterName>$([System.Text.RegularExpressions.Regex]::Match($(AdapterJson), '"name"\s*:\s*"([^"]+)"').Groups[1].Value)</AdapterName>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($(AdapterJson), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</Version>
+    <TargetFramework>net6.0</TargetFramework>
+
+    <AssemblyName>Kastrel.$(AdapterName)</AssemblyName>
+    <RootNamespace>Kastrel.Connect</RootNamespace>
+    <BepInExPluginGuid>kastrel.$(AdapterName.ToLowerInvariant())</BepInExPluginGuid>
+    <BepInExPluginName>Kastrel $(AdapterName.Replace('_', ' '))</BepInExPluginName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
+    <BepInExVersion>6.0.0-be.665</BepInExVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\lib\KastrelConnect.cs" Link="Shared\KastrelConnect.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\shared\*.cs" Link="Shared\%(Filename).cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs" Link="Kit\%(Filename).cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.PluginInfoProps" Version="2.1.0" PrivateAssets="all" />
+    <!-- the versions BepInEx.Unity.IL2CPP be.665 itself was built with -->
+    <PackageDownload Include="BepInEx.Unity.IL2CPP" Version="[$(BepInExVersion)]" />
+    <PackageDownload Include="BepInEx.Core" Version="[$(BepInExVersion)]" />
+    <PackageDownload Include="Il2CppInterop.Runtime" Version="[1.4.1]" />
+    <PackageDownload Include="HarmonyX" Version="[2.10.1]" />
+  </ItemGroup>
+
+  <!-- NuGetPackageRoot is only known once restore ran, and has no slash at the end when it comes from the environment -->
+  <ItemGroup>
+    <Reference Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))bepinex.unity.il2cpp/$(BepInExVersion)/lib/net6.0/BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))bepinex.core/$(BepInExVersion)/lib/netstandard2.0/BepInEx.Core.dll" Private="false" />
+    <!-- BasePlugin.AddComponent names Il2CppObjectBase, so the compiler needs it to read BasePlugin -->
+    <Reference Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))il2cppinterop.runtime/1.4.1/lib/net6.0/Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))harmonyx/2.10.1/lib/netstandard2.0/0Harmony.dll" Private="false" />
+  </ItemGroup>
+</Project>

@@ -4,8 +4,11 @@
 //     Archipelago mod and writes dist/ with the packages and index.json. Exit code 1 when anything
 //     failed; the index then keeps the published package of what failed.
 //
-// dotnet run --project tools/Builder -- new <community> <Namespace-ModName>
-//     Starts a game entry with an adapter skeleton.
+// dotnet run --project tools/Builder -- new <community> <Namespace-ModName> [--kit <kit>]
+//     Starts a game entry with an adapter skeleton, for the BepInEx 5 kit or the named kit of kits/.
+//
+// dotnet run --project tools/Builder -- describe <community> [Namespace.Type ...]
+//     Prints the types of the game's mod, or the members of the named ones.
 using System.IO.Compression;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -44,8 +47,8 @@ static class Program
                     Bump = args.Contains("--bump");
                     return await Build(root, Option(args, "--published"), Option(args, "--base-url") ?? DefaultBaseUrl);
                 case "new":
-                    if (words.Count != 3) throw new Problem("usage: new <community> <Namespace-ModName>");
-                    New(root, words[1], words[2]);
+                    if (words.Count != 3) throw new Problem("usage: new <community> <Namespace-ModName> [--kit <kit>]");
+                    New(root, words[1], words[2], Option(args, "--kit"));
                     return 0;
                 case "describe":
                     if (words.Count < 2) throw new Problem("usage: describe <community> [Namespace.Type ...]");
@@ -120,21 +123,32 @@ static class Program
             return 1;
         }
 
+        using var http = new HttpClient();
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("kastrel-archipelago-connect-build/1");
+
         // the adapters' own code against stand-ins of the mods and the game; afterwards each game
         // compares the stand-ins of its mod with the newest version of that mod
         Section("Adapter tests");
         Signatures standIns;
         try
         {
-            var tests = Path.Combine(root, "build", "tests");
-            if (Directory.Exists(tests)) Directory.Delete(tests, true);
-            // Debug, with line information for the coverage count: apart from the Release builds that get published
-            Run(root, "dotnet", $"build tests -c Debug -p:DebugType=portable -o \"{tests}\"");
-            // the tests, counting the lines of each adapter they run (with what it carries of kit/ and lib/):
-            // fails when a test fails or less than 95 % of any adapter's lines ran
-            Run(root, "dotnet", "coverlet build/tests/Tests.dll --target dotnet --targetargs build/tests/Tests.dll --include [Kastrel.*]* "
-                + $"--threshold {Coverage} --threshold-type line --threshold-stat minimum --output build/coverage/");
-            standIns = Signatures.Read(new[] { Path.Combine(tests, "Tests.dll") });
+            var programs = TestPrograms(root);
+            if (programs.Count == 0) throw new Exception("no test program (tests/Tests.csproj)");
+            foreach (var kit in Kits(root)) await FetchReference(http, root, kit);
+            foreach (var (name, dll) in programs)
+            {
+                var tests = Path.Combine(root, "build", name);
+                if (Directory.Exists(tests)) Directory.Delete(tests, true);
+                // the assemblies of the kits tested here that are on no package feed
+                var references = string.Concat(Kits(root).Where(k => ((string?)KitInfo(root, k)["tests"] ?? "tests") == name).Select(k => ReferenceArg(root, k)));
+                // Debug, with line information for the coverage count: apart from the Release builds that get published
+                Run(root, "dotnet", $"build {name} -c Debug -p:DebugType=portable -o \"{tests}\"" + references);
+                // the tests, counting the lines of each adapter they run (with what it carries of its kit and lib/):
+                // fails when a test fails or less than 95 % of any adapter's lines ran
+                Run(root, "dotnet", $"coverlet build/{name}/{dll} --target dotnet --targetargs build/{name}/{dll} --include [Kastrel.*]* "
+                    + $"--threshold {Coverage} --threshold-type line --threshold-stat minimum --output build/{(name == "tests" ? "" : name + "-")}coverage/");
+            }
+            standIns = Signatures.Read(programs.Select(p => Path.Combine(root, "build", p.Name, p.Dll)));
         }
         catch (Exception e)
         {
@@ -143,8 +157,6 @@ static class Program
         }
         var modTypes = new HashSet<string>();
 
-        using var http = new HttpClient();
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("kastrel-archipelago-connect-build/1");
         var games = new JsonObject();
         foreach (var dir in Directory.GetDirectories(Path.Combine(root, "games")).OrderBy(d => d, StringComparer.Ordinal))
         {
@@ -185,6 +197,46 @@ static class Program
         return problems.Count == 0 ? 0 : 1;
     }
 
+    /// <summary>
+    /// The test programs: every folder of the repository whose name starts with "tests" and that
+    /// holds a project file, with the DLL that project builds (named after it). One per loader
+    /// whose assemblies cannot share a program with the others.
+    /// </summary>
+    internal static List<(string Name, string Dll)> TestPrograms(string root)
+    {
+        var programs = new List<(string, string)>();
+        foreach (var dir in Directory.GetDirectories(root, "tests*").OrderBy(d => d, StringComparer.Ordinal))
+        {
+            var projects = Directory.GetFiles(dir, "*.csproj");
+            if (projects.Length == 0) continue;
+            if (projects.Length > 1) throw new Exception(Path.GetFileName(dir) + " holds more than one project file");
+            programs.Add((Path.GetFileName(dir), Path.GetFileNameWithoutExtension(projects[0]) + ".dll"));
+        }
+        return programs;
+    }
+
+    /// <summary>
+    /// The mod of a game and the packages named in "checkAlso" (a mod whose code is spread over
+    /// several packages), each downloaded into a folder of its own: the mod's version and all folders.
+    /// </summary>
+    internal static async Task<(string Version, List<string> Dirs)> FetchMods(HttpClient http, string root, string community, JsonObject manifest, string mod, string says)
+    {
+        var (modVersion, modDir) = await FetchMod(http, mod, Path.Combine(root, "refs", community));
+        Console.WriteLine(says + mod + " " + modVersion);
+        var dirs = new List<string> { modDir };
+        foreach (var node in manifest["checkAlso"]?.AsArray() ?? new JsonArray())
+        {
+            var also = (string?)node ?? "";
+            if (!ModId.IsMatch(also)) throw new Exception("manifest.json: checkAlso must list packages as Namespace-Name");
+            var (version, dir) = await FetchMod(http, also, Path.Combine(root, "refs", community + "+" + also));
+            Console.WriteLine("and " + also + " " + version);
+            dirs.Add(dir);
+        }
+        return (modVersion, dirs);
+    }
+
+    static IEnumerable<string> Dlls(IEnumerable<string> dirs) => dirs.SelectMany(d => Directory.EnumerateFiles(d, "*.dll", SearchOption.AllDirectories));
+
     internal static async Task<JsonObject> BuildGame(string root, string dir, string community, HttpClient http,
         Dictionary<string, JsonObject> published, string baseUrl, string dist, List<string> problems,
         Signatures standIns, HashSet<string> modTypes)
@@ -195,12 +247,12 @@ static class Program
         var mod = (string?)manifest["mod"] ?? throw new Exception("manifest.json: mod missing");
         if (!ModId.IsMatch(mod)) throw new Exception("manifest.json: mod must be Namespace-Name");
         var hostOnly = (bool?)manifest["hostOnly"] ?? false;
+        var untested = (bool?)manifest["untested"] ?? false;
 
-        var (modVersion, modDir) = await FetchMod(http, mod, Path.Combine(root, "refs", community));
-        Console.WriteLine("checking against " + mod + " " + modVersion);
+        var (modVersion, modDirs) = await FetchMods(http, root, community, manifest, mod, "checking against ");
 
         // the tests ran the adapters against stand-ins: they only count if the mod is still like them
-        var modSigs = Signatures.ReadDir(modDir);
+        var modSigs = Signatures.Read(Dlls(modDirs));
         foreach (var t in standIns.Types.Keys) if (modSigs.Types.ContainsKey(t)) modTypes.Add(t);
         var mismatches = Signatures.Mismatches(standIns, modSigs);
         foreach (var m in mismatches) Console.WriteLine("  " + m);
@@ -224,7 +276,7 @@ static class Program
                     string? name = null;
                     try
                     {
-                        var (entry, packageName) = BuildAdapter(root, adapterDir, community, modDir, modVersion, published, baseUrl, dist, standIns);
+                        var (entry, packageName) = BuildAdapter(root, adapterDir, community, modDirs, modVersion, published, baseUrl, dist, standIns);
                         name = packageName;
                         companions.Add(entry);
                     }
@@ -244,14 +296,17 @@ static class Program
                     throw new Exception("companion source must be kastrel or thunderstore");
             }
         }
-        return new JsonObject
+        var game = new JsonObject
         {
             ["archipelagoGame"] = apGame,
             ["mod"] = mod,
             ["hostOnly"] = hostOnly,
-            ["modVersion"] = modVersion,
-            ["companions"] = companions,
         };
+        // only where it is set, so the entries of tested games stay as they are
+        if (untested) game["untested"] = true;
+        game["modVersion"] = modVersion;
+        game["companions"] = companions;
+        return game;
     }
 
     internal static string? TryName(string adapterDir)
@@ -260,7 +315,7 @@ static class Program
         catch (Exception) { return null; }
     }
 
-    internal static (JsonObject Entry, string Name) BuildAdapter(string root, string dir, string community, string modDir, string modVersion,
+    internal static (JsonObject Entry, string Name) BuildAdapter(string root, string dir, string community, IReadOnlyList<string> modDirs, string modVersion,
         Dictionary<string, JsonObject> published, string baseUrl, string dist, Signatures standIns)
     {
         var adapterJson = Path.Combine(dir, "adapter.json");
@@ -286,19 +341,28 @@ static class Program
         if (description.Length > 250) throw new Exception("adapter.json: description longer than 250 characters");
         var full = "Kastrel-" + name;
         var requires = a["requires"]?.AsArray().Select(r => (string)r!).ToList() ?? new List<string>();
+        // members of .NET types, and functions and lines of GDScript in the mod's .pck files
+        var scripts = requires.Where(r => r.StartsWith("res://", StringComparison.Ordinal)).ToList();
+        var members = requires.Where(r => !r.StartsWith("res://", StringComparison.Ordinal)).ToList();
+        var kit = KitOf(root, dir);
+        var info = kit == null ? new JsonObject() : KitInfo(root, kit);
 
         var output = Path.Combine(root, "build", community, Path.GetFileName(dir));
         if (Directory.Exists(output)) Directory.Delete(output, true);
-        Run(root, "dotnet", $"build \"{dir}\" -c Release -o \"{output}\"");
+        Run(root, "dotnet", $"build \"{dir}\" -c Release -o \"{output}\"" + ReferenceArg(root, kit));
         var dll = Path.Combine(output, "Kastrel." + name + ".dll");
         if (!File.Exists(dll)) throw new Exception("build produced no " + Path.GetFileName(dll));
 
-        var missing = MemberCheck(requires, modDir);
+        var missing = MemberCheck(members, modDirs.ToArray());
+        missing.AddRange(GdScript.Check(scripts, modDirs));
+        var dependencies = Dependencies(info, a, modDirs);
+        missing.AddRange(dependencies.Missing);
         if (missing.Count > 0) throw new Exception("version " + modVersion + " of the mod lacks " + string.Join(", ", missing));
-        Console.WriteLine(full + ": all " + requires.Count + " names found");
+        Console.WriteLine(full + ": all " + (requires.Count + dependencies.Count) + " names found");
 
-        // what the adapter needs of the mod has to be in the stand-ins, or no test uses it
-        var untested = requires.Where(r => r.IndexOf("::", StringComparison.Ordinal) is var sep && (sep < 0 || !standIns.HasName(r[..sep], r[(sep + 2)..]))).ToList();
+        // what the adapter needs of the mod has to be in the stand-ins, or no test uses it; the
+        // tests of a GDScript mod feed the adapter what its entries describe, so these are their own stand-ins
+        var untested = members.Where(r => r.IndexOf("::", StringComparison.Ordinal) is var sep && (sep < 0 || !standIns.HasName(r[..sep], r[(sep + 2)..]))).ToList();
         if (untested.Count > 0) throw new Exception("no stand-in in tests/ for " + string.Join(", ", untested));
 
         // the published version, also when adapter.json lags behind it with the same sources
@@ -327,7 +391,13 @@ static class Program
             Entry(zip, "manifest.json", thunderstore.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             Entry(zip, "README.md", "# " + name.Replace('_', ' ') + "\n\n" + description + "\n\nInstalled by Kastrel for Archipelago profiles. Without Kastrel it does nothing.\nSource: " + Website + "\n");
             zip.CreateEntryFromFile(Path.Combine(root, "kit", "icon.png"), "icon.png");
-            zip.CreateEntryFromFile(dll, Path.GetFileName(dll));
+            // where the kit's loader looks for it (kit.json "zip"), with the files it needs there
+            var layout = info["zip"];
+            var folder = layout == null ? "" : Fill((string)layout["folder"]!, a, version) + "/";
+            zip.CreateEntryFromFile(dll, folder + Path.GetFileName(dll));
+            foreach (var template in layout?["templates"]?.AsArray() ?? new JsonArray())
+                Entry(zip, folder + (string)template!, Fill(JsonNode.Parse(File.ReadAllText(Path.Combine(root, "kits", kit!, (string)template!))), a, version)!
+                    .ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
         var sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zipPath))).ToLowerInvariant();
         Console.WriteLine("packed " + file);
@@ -343,16 +413,155 @@ static class Program
         }, full);
     }
 
+    /// <summary>
+    /// The kit an adapter is built with: the name of its project file. Adapter.csproj (null here)
+    /// is the BepInEx 5 kit in kit/; any other name is a folder of kits/.
+    /// </summary>
+    internal static string? KitOf(string root, string adapterDir)
+    {
+        var projects = Directory.Exists(adapterDir) ? Directory.GetFiles(adapterDir, "*.csproj") : Array.Empty<string>();
+        if (projects.Length > 1) throw new Exception("an adapter has one project file, named after its kit");
+        var kit = projects.Length == 0 ? "Adapter" : Path.GetFileNameWithoutExtension(projects[0]);
+        if (kit == "Adapter") return null;
+        if (!File.Exists(Path.Combine(root, "kits", kit, "Adapter.props"))) throw new Exception("no kit " + kit + " (kits/" + kit + "/Adapter.props) for " + Path.GetFileName(projects[0]));
+        return kit;
+    }
+
+    /// <summary>What kits/&lt;kit&gt;/kit.json says: "sources" (what else goes into its adapters), "tests" (its test program), "skeleton" (the kit whose skeleton it shares) and what the kits of other loaders need.</summary>
+    internal static JsonObject KitInfo(string root, string kit)
+    {
+        var file = Path.Combine(root, "kits", kit, "kit.json");
+        return File.Exists(file) ? JsonNode.Parse(File.ReadAllText(file))!.AsObject() : new JsonObject();
+    }
+
+    /// <summary>A kit's own files and those its kit.json names as "sources" (files or folders, from the repository's root), without the skeletons for new adapters.</summary>
+    internal static IEnumerable<string> KitFiles(string root, string kit)
+    {
+        var paths = new List<string> { Path.Combine("kits", kit) };
+        paths.AddRange(KitInfo(root, kit)["sources"]?.AsArray().Select(s => (string)s!) ?? Enumerable.Empty<string>());
+        foreach (var path in paths)
+        {
+            var full = Path.Combine(root, path);
+            if (File.Exists(full)) yield return full;
+            else if (Directory.Exists(full))
+                foreach (var f in Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories).Where(f => !Built(f) && !Parts(f).Contains("skeleton"))) yield return f;
+            else throw new Exception("kits/" + kit + "/kit.json: no " + path);
+        }
+    }
+
+    /// <summary>The kits in kits/: the folders with a kit.json.</summary>
+    internal static List<string> Kits(string root)
+    {
+        var kits = Path.Combine(root, "kits");
+        return Directory.Exists(kits)
+            ? Directory.GetDirectories(kits).Where(k => File.Exists(Path.Combine(k, "kit.json"))).Select(k => Path.GetFileName(k)!).OrderBy(k => k, StringComparer.Ordinal).ToList()
+            : new List<string>();
+    }
+
+    /// <summary>
+    /// kit.json "reference": an assembly the kit's adapters and tests are built against that is on
+    /// no package feed, as a Thunderstore package, its exact version, the file in it, the file's
+    /// sha256 and the MSBuild property that takes its path. Null for kits without one.
+    /// </summary>
+    static (string Package, string Version, string File, string Sha256, string Property, string Path)? Reference(string root, string kit)
+    {
+        var r = KitInfo(root, kit)["reference"];
+        if (r == null) return null;
+        string Field(string key) => (string?)r[key] ?? throw new Exception("kits/" + kit + "/kit.json: reference needs package, version, file, sha256 and property");
+        var (package, version, file, sha, property) = (Field("package"), Field("version"), Field("file"), Field("sha256"), Field("property"));
+        if (!ModId.IsMatch(package)) throw new Exception("kits/" + kit + "/kit.json: reference package must be Namespace-Name");
+        return (package, version, file, sha, property, Path.Combine(root, "refs", "_kits", kit, Path.GetFileName(file)));
+    }
+
+    static string Sha256(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+    /// <summary>Downloads a kit's reference (once) into refs/_kits/&lt;kit&gt;/, and only keeps it with the sha256 kit.json pins.</summary>
+    internal static async Task FetchReference(HttpClient http, string root, string kit)
+    {
+        var reference = Reference(root, kit);
+        if (reference == null) return;
+        var (package, version, file, sha, _, path) = reference.Value;
+        if (File.Exists(path) && Sha256(File.ReadAllBytes(path)) == sha) return;
+        var dash = package.IndexOf('-');
+        var info = JsonNode.Parse(await http.GetStringAsync($"{Thunderstore.TrimEnd('/')}/api/experimental/package/{package[..dash]}/{package[(dash + 1)..]}/{version}/"))!;
+        using var zip = new ZipArchive(new MemoryStream(await http.GetByteArrayAsync((string)info["download_url"]!)));
+        var entry = zip.Entries.FirstOrDefault(e => e.FullName.Replace('\\', '/') == file) ?? throw new Exception(package + " " + version + " has no " + file);
+        var bytes = new MemoryStream();
+        using (var s = entry.Open()) s.CopyTo(bytes);
+        var got = Sha256(bytes.ToArray());
+        if (got != sha) throw new Exception(file + " of " + package + " " + version + " is not the one kits/" + kit + "/kit.json pins (its sha256 is " + got + ")");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, bytes.ToArray());
+        Console.WriteLine("fetched " + file + " of " + package + " " + version + " for the kit " + kit);
+    }
+
+    /// <summary>The MSBuild property with the kit's reference, checked again; "" for kits without one.</summary>
+    internal static string ReferenceArg(string root, string? kit)
+    {
+        var reference = kit == null ? null : Reference(root, kit);
+        if (reference == null) return "";
+        var (package, version, file, sha, property, path) = reference.Value;
+        if (!File.Exists(path) || Sha256(File.ReadAllBytes(path)) != sha) throw new Exception(file + " of " + package + " " + version + " is not fetched and checked (" + path + ")");
+        return $" -p:{property}=\"{path}\"";
+    }
+
+    /// <summary>
+    /// A text or a JSON template of a kit filled in from adapter.json: "{{key}}" in a text is the
+    /// key's text there, a value that is only "{{key}}" becomes the key's value as it is (a list,
+    /// say). {{version}} is the version being packed.
+    /// </summary>
+    internal static string Fill(string text, JsonObject adapter, string version) =>
+        Regex.Replace(text, @"\{\{(\w+)\}\}", m => m.Groups[1].Value == "version" ? version
+            : adapter[m.Groups[1].Value] is JsonValue v && v.TryGetValue<string>(out var s) ? s : throw new Exception("adapter.json: " + m.Groups[1].Value + " missing, the kit's package needs it"));
+
+    internal static JsonNode? Fill(JsonNode? node, JsonObject adapter, string version) => node switch
+    {
+        JsonObject o => new JsonObject(o.Select(p => KeyValuePair.Create(p.Key, Fill(p.Value, adapter, version)))),
+        JsonArray a => new JsonArray(a.Select(x => Fill(x, adapter, version)).ToArray()),
+        JsonValue v when v.TryGetValue<string>(out var text) => Regex.Match(text, @"^\{\{(\w+)\}\}$") is { Success: true } m && m.Groups[1].Value != "version"
+            ? adapter[m.Groups[1].Value]?.DeepClone() ?? throw new Exception("adapter.json: " + m.Groups[1].Value + " missing, the kit's package needs it")
+            : JsonValue.Create(Fill(text, adapter, version)),
+        _ => node?.DeepClone(),
+    };
+
+    /// <summary>
+    /// kit.json "dependencies": where the mods of the kit's loader name themselves (files of the
+    /// mod's package, * for any folder, and the key there). Every entry of "dependencies" in
+    /// adapter.json has to be one of those names in the newest version of the mod.
+    /// </summary>
+    internal static (int Count, List<string> Missing) Dependencies(JsonObject kit, JsonObject adapter, IEnumerable<string> modDirs)
+    {
+        if (kit["dependencies"] is not JsonObject d) return (0, new List<string>());
+        var files = new Regex("^" + Regex.Escape((string)d["in"]!).Replace(@"\*", "[^/]*") + "$");
+        var key = (string)d["key"]!;
+        var listed = adapter["dependencies"]?.AsArray().Select(x => (string)x!).ToList() ?? throw new Exception("adapter.json: dependencies missing (the mods of the loader it needs)");
+        var names = new HashSet<string>();
+        foreach (var dir in modDirs)
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Where(f => files.IsMatch(Path.GetRelativePath(dir, f).Replace('\\', '/'))))
+            {
+                try { if ((string?)JsonNode.Parse(File.ReadAllText(f))?[key] is string name) names.Add(name); }
+                catch (Exception e) when (e is JsonException or InvalidOperationException) { } // not the file the kit means
+            }
+        return (listed.Count, listed.Where(n => !names.Contains(n)).Select(n => n + " (no " + d["in"] + " with " + key + " " + n + ")").ToList());
+    }
+
+    static string[] Parts(string file) => file.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    static bool Built(string file) => Parts(file).Any(p => p is "bin" or "obj");
+
     /// Hash over everything that goes into an adapter's DLL: its own sources, adapter.json without
     /// the version, the kit, the library and the shared build file. Line endings do not count.
     internal static string SourceHash(string root, string dir)
     {
-        var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
-            .Where(f => !f.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(p => p is "bin" or "obj"))
-            .Concat(Directory.EnumerateFiles(Path.Combine(root, "kit"), "*", SearchOption.AllDirectories))
-            .Append(Path.Combine(root, "lib", "KastrelConnect.cs"))
-            .Append(Path.Combine(root, "games", "Directory.Build.props"))
+        var kit = KitOf(root, dir);
+        var own = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Where(f => !Built(f));
+        var all = kit == null
+            ? own.Concat(Directory.EnumerateFiles(Path.Combine(root, "kit"), "*", SearchOption.AllDirectories))
+                .Append(Path.Combine(root, "lib", "KastrelConnect.cs"))
+                .Append(Path.Combine(root, "games", "Directory.Build.props"))
+            : own.Append(Path.Combine(root, "lib", "KastrelConnect.cs")).Concat(KitFiles(root, kit));
+        var files = all
             .Select(f => (Rel: Path.GetRelativePath(root, f).Replace('\\', '/'), Full: f))
+            .DistinctBy(f => f.Rel)
             .OrderBy(f => f.Rel, StringComparer.Ordinal);
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var (rel, full) in files)
@@ -412,12 +621,12 @@ static class Program
 
     /// <summary>
     /// The entries of `requires` ("Namespace.Type::Member", ".ctor" for constructors) that no DLL in
-    /// <paramref name="dir"/> declares on the type or one of its base types. Reads metadata only.
+    /// <paramref name="dirs"/> declares on the type or one of its base types. Reads metadata only.
     /// </summary>
-    internal static List<string> MemberCheck(List<string> requires, string dir)
+    internal static List<string> MemberCheck(List<string> requires, params string[] dirs)
     {
         var types = new Dictionary<string, (HashSet<string> Members, string? Base)>();
-        foreach (var dll in Directory.EnumerateFiles(dir, "*.dll", SearchOption.AllDirectories))
+        foreach (var dll in Dlls(dirs))
         {
             try
             {
@@ -490,12 +699,12 @@ static class Program
     {
         var manifest = Path.Combine(root, "games", community, "manifest.json");
         if (!File.Exists(manifest)) throw new Problem("no games/" + community + "/manifest.json");
-        var mod = (string?)JsonNode.Parse(File.ReadAllText(manifest))!["mod"] ?? throw new Problem("manifest.json: mod missing");
+        var json = JsonNode.Parse(File.ReadAllText(manifest))!.AsObject();
+        var mod = (string?)json["mod"] ?? throw new Problem("manifest.json: mod missing");
         using var http = new HttpClient();
         http.DefaultRequestHeaders.UserAgent.ParseAdd("kastrel-archipelago-connect-build/1");
-        var (version, dir) = await FetchMod(http, mod, Path.Combine(root, "refs", community));
-        Console.WriteLine(mod + " " + version);
-        var sigs = Signatures.ReadDir(dir);
+        var (version, dirs) = await FetchMods(http, root, community, json, mod, "");
+        var sigs = Signatures.Read(Dlls(dirs));
         if (types.Count == 0)
         {
             foreach (var t in sigs.Types.Keys.OrderBy(t => t, StringComparer.Ordinal)) Console.WriteLine(t);
@@ -512,23 +721,38 @@ static class Program
 
     // --------------------------------------------------------------------------------------- new
 
-    internal static void New(string root, string community, string mod)
+    internal static void New(string root, string community, string mod, string? kit = null)
     {
         if (!Community.IsMatch(community)) throw new Problem("community must look like lethal-company");
         if (!ModId.IsMatch(mod)) throw new Problem("mod must be Namespace-Name as on Thunderstore");
         var dir = Path.Combine(root, "games", community);
         if (Directory.Exists(dir)) throw new Problem("games/" + community + " exists already");
+        bool Known(string k) => Skeleton(root, k) is not string s || File.Exists(Path.Combine(s, "Adapter.cs"));
+        if (kit != null && !Known(kit))
+        {
+            var kits = Directory.Exists(Path.Combine(root, "kits"))
+                ? Directory.GetDirectories(Path.Combine(root, "kits")).Select(k => Path.GetFileName(k)!).Where(Known).OrderBy(k => k, StringComparer.Ordinal).ToList()
+                : new List<string>();
+            throw new Problem("no kit " + kit + "; there " + (kits.Count == 0 ? "is none in kits/" : "are " + string.Join(", ", kits)));
+        }
+        var skeleton = Skeleton(root, kit);
+        // where its tests go: the test program of its kit
+        var program = kit == null ? "tests" : (string?)KitInfo(root, kit)["tests"] ?? "tests";
+        var made = "created games/" + community + " with an adapter skeleton" + (kit == null ? "" : " of the kit " + kit) + " and " + program + "/" + community + " for its tests; fill in the TODOs";
         var adapter = Path.Combine(dir, "adapter");
         Directory.CreateDirectory(adapter);
         var short_ = Regex.Replace(mod[(mod.IndexOf('-') + 1)..], "[^A-Za-z0-9]", "_");
         var name = short_ + "_Autoconnect";
         var ns = "Kastrel.Connect." + Regex.Replace(short_, "^[0-9]", "_$0");
+        var suite = string.Concat(community.Split('-').Select(w => w.Length == 0 ? w : char.ToUpperInvariant(w[0]) + w[1..]));
+        if (char.IsDigit(suite[0])) suite = "_" + suite;
 
         File.WriteAllText(Path.Combine(dir, "manifest.json"), $$"""
             {
               "archipelagoGame": "TODO: game name as Archipelago spells it",
               "mod": "{{mod}}",
               "hostOnly": false,
+              "untested": true,
               "companions": [
                 { "source": "kastrel", "path": "adapter" }
               ]
@@ -546,7 +770,26 @@ static class Program
             }
 
             """.Replace("\r\n", "\n"));
-        File.WriteAllText(Path.Combine(adapter, "Adapter.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />\n");
+        // the project file carries the kit's name, and the build file beside it takes the kit's in
+        // place of games/Directory.Build.props; BepInEx 5 needs neither
+        File.WriteAllText(Path.Combine(adapter, (kit ?? "Adapter") + ".csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />\n");
+        if (kit != null)
+            File.WriteAllText(Path.Combine(adapter, "Directory.Build.props"),
+                "<Project>\n  <!-- the kit this adapter is built with: the one its project file is named after -->\n"
+                + "  <Import Project=\"$(MSBuildThisFileDirectory)..\\..\\..\\kits\\$(MSBuildProjectName)\\Adapter.props\" />\n</Project>\n");
+        var tests = Path.Combine(root, program, community);
+        Directory.CreateDirectory(tests);
+        if (skeleton != null)
+        {
+            string Fill(string file) => File.ReadAllText(file).Replace("\r\n", "\n").Replace("{{mod}}", mod).Replace("{{name}}", name)
+                .Replace("{{namespace}}", ns).Replace("{{community}}", community).Replace("{{suite}}", suite);
+            File.WriteAllText(Path.Combine(adapter, "Adapter.cs"), Fill(Path.Combine(skeleton, "Adapter.cs")));
+            // a kit whose adapters list more or other things brings its own
+            if (File.Exists(Path.Combine(skeleton, "adapter.json"))) File.WriteAllText(Path.Combine(adapter, "adapter.json"), Fill(Path.Combine(skeleton, "adapter.json")));
+            foreach (var f in Directory.GetFiles(Path.Combine(skeleton, "tests"), "*.cs")) File.WriteAllText(Path.Combine(tests, Path.GetFileName(f)), Fill(f));
+            Console.WriteLine(made);
+            return;
+        }
         File.WriteAllText(Path.Combine(adapter, "Adapter.cs"), $$"""
             // Connects {{mod}} to the multiworld Kastrel set.
             // List every mod member used through Ref in adapter.json "requires".
@@ -593,10 +836,6 @@ static class Program
 
             """.Replace("\r\n", "\n"));
         // and its tests, which fail until they test something
-        var tests = Path.Combine(root, "tests", community);
-        Directory.CreateDirectory(tests);
-        var suite = string.Concat(community.Split('-').Select(w => w.Length == 0 ? w : char.ToUpperInvariant(w[0]) + w[1..]));
-        if (char.IsDigit(suite[0])) suite = "_" + suite;
         File.WriteAllText(Path.Combine(tests, "Mod.cs"), $$"""
             // Stand-ins for the {{mod}} types the adapter uses, with the mod's own names, signatures and
             // parameter names (`dotnet run --project tools/Builder -- describe {{community}} <Namespace.Type>`).
@@ -621,7 +860,19 @@ static class Program
             }
 
             """.Replace("\r\n", "\n"));
-        Console.WriteLine("created games/" + community + " with an adapter skeleton and tests/" + community + " for its tests; fill in the TODOs");
+        Console.WriteLine(made);
+    }
+
+    /// <summary>
+    /// The folder with the skeleton for a kit's new adapters: its own, or that of the kit whose
+    /// folder its kit.json names as "skeleton" (kits that differ in what they are built for, not
+    /// in how an adapter is written). Null for BepInEx 5, whose folder is kit and whose skeleton
+    /// is the one in New.
+    /// </summary>
+    internal static string? Skeleton(string root, string? kit)
+    {
+        var from = kit == null ? "kit" : (string?)KitInfo(root, kit)["skeleton"] ?? "kits/" + kit;
+        return from == "kit" ? null : Path.Combine(root, from, "skeleton");
     }
 
     // ------------------------------------------------------------------------------------ helpers

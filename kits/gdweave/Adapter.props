@@ -1,0 +1,38 @@
+<Project>
+  <!--
+    GDWeave 2.0.14 (WEBFISHING): an adapter is a GDWeave mod on .NET 8. GDWeave loads it from
+    GDWeave/mods/<folder>/ with the manifest.json the Builder writes from the template beside this
+    file, and calls its constructor with an IModInterface before the game loads any script. Its
+    mod is GDScript in a .pck, so it adds a line to the mod's own script (Kit.cs). Compiled against
+    GDWeave.dll 2.0.14, the version the mods name and the last one, and Serilog 4.0.0, the one
+    GDWeave brings; both only for compiling, GDWeave hands its own copies to every mod.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)GDWeave.props" />
+
+  <PropertyGroup>
+    <AdapterJson>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\adapter.json'))</AdapterJson>
+    <AdapterName>$([System.Text.RegularExpressions.Regex]::Match($(AdapterJson), '"name"\s*:\s*"([^"]+)"').Groups[1].Value)</AdapterName>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($(AdapterJson), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</Version>
+    <TargetFramework>net8.0</TargetFramework>
+
+    <AssemblyName>Kastrel.$(AdapterName)</AssemblyName>
+    <RootNamespace>Kastrel.Connect</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\lib\KastrelConnect.cs" Link="Shared\KastrelConnect.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs" Link="Kit\%(Filename).cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="GDWeave" HintPath="$(GDWeaveDll)" Private="false" />
+    <PackageReference Include="Serilog" Version="4.0.0" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

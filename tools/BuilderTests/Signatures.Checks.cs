@@ -99,6 +99,79 @@ namespace Kastrel.Connect.Build.Tests
             {
                 "Sample.Listy::Add", "Sample.Derived::Nope", "NoSeparator (not Type::Member)", "Sample.Missing::X",
             }, Program.MemberCheck(requires, dir));
+
+            // a mod in two packages: the names are looked for in both
+            var second = Path.Combine(temp, "mod-second");
+            Directory.CreateDirectory(second);
+            File.Copy(typeof(Program).Assembly.Location, Path.Combine(second, "Builder.dll"));
+            var both = new List<string> { "Sample.Derived::M", "Kastrel.Connect.Build.Signatures::Read" };
+            Same("one package of two lacks what the other has", new[] { "Kastrel.Connect.Build.Signatures::Read" }, Program.MemberCheck(both, dir));
+            Same("both together have it all", new string[0], Program.MemberCheck(both, dir, second));
+        }
+
+        /// <summary>An adapter of a kit in kits/: what counts for its hash, and how its kit is found.</summary>
+        static void KitHashes(string temp)
+        {
+            Section("the sources of an adapter of another kit");
+            var root = Path.Combine(temp, "kit-hash");
+            var plain = Path.Combine(root, "games", "p", "adapter");
+            var adapter = Path.Combine(root, "games", "k", "adapter");
+            var kit = Path.Combine(root, "kits", "other");
+            var shared = Path.Combine(root, "kits", "shared");
+            foreach (var d in new[] { plain, adapter, Path.Combine(root, "kit"), Path.Combine(root, "lib"), Path.Combine(kit, "skeleton"), Path.Combine(shared, "obj") }) Directory.CreateDirectory(d);
+            File.WriteAllText(Path.Combine(plain, "Adapter.csproj"), "<Project />\n");
+            File.WriteAllText(Path.Combine(adapter, "Adapter.cs"), "class A {}\n");
+            File.WriteAllText(Path.Combine(adapter, "adapter.json"), "{ \"name\": \"K\", \"version\": \"1.0.0\" }\n");
+            File.WriteAllText(Path.Combine(adapter, "other.csproj"), "<Project />\n");
+            File.WriteAllText(Path.Combine(root, "kit", "Kit.cs"), "class K {}\n");
+            File.WriteAllText(Path.Combine(root, "lib", "KastrelConnect.cs"), "class L {}\n");
+            File.WriteAllText(Path.Combine(root, "games", "Directory.Build.props"), "<Project />\n");
+            File.WriteAllText(Path.Combine(shared, "Ref.cs"), "class R {}\n");
+            File.WriteAllText(Path.Combine(shared, "obj", "x.cs"), "class X {}\n");
+            string Hash() { return Program.SourceHash(root, adapter); }
+            bool Counts(string file)
+            {
+                var before = Hash();
+                File.AppendAllText(file, "// changed\n");
+                return before != Hash();
+            }
+
+            Check("Adapter.csproj, or none yet, is the BepInEx 5 kit", Program.KitOf(root, plain) == null && Program.KitOf(root, Path.Combine(root, "games", "none")) == null);
+            var e = Thrown(() => Hash());
+            Check("any other project file names its kit, which has to be there", e != null && e.Message == "no kit other (kits/other/Adapter.props) for other.csproj", e?.Message);
+            File.WriteAllText(Path.Combine(kit, "Adapter.props"), "<Project />\n");
+            File.WriteAllText(Path.Combine(kit, "Kit.cs"), "class K {}\n");
+            File.WriteAllText(Path.Combine(kit, "skeleton", "Adapter.cs"), "class S {}\n");
+            Same("then that is its kit", "other", Program.KitOf(root, adapter));
+            Check("its own sources, the library and the kit's files count",
+                Counts(Path.Combine(adapter, "Adapter.cs")) && Counts(Path.Combine(root, "lib", "KastrelConnect.cs")) && Counts(Path.Combine(kit, "Kit.cs")) && Counts(Path.Combine(kit, "Adapter.props")));
+            Check("the BepInEx 5 kit, its build file and the kit's skeleton for new adapters do not",
+                !Counts(Path.Combine(root, "kit", "Kit.cs")) && !Counts(Path.Combine(root, "games", "Directory.Build.props")) && !Counts(Path.Combine(kit, "skeleton", "Adapter.cs")) && !Counts(Path.Combine(shared, "Ref.cs")));
+            var alone = Hash();
+            File.WriteAllText(Path.Combine(kit, "kit.json"), "{ \"sources\": [\"kits/shared\", \"games/Directory.Build.props\", \"kits/other\"] }\n");
+            Check("what kit.json names as sources counts too, folders and single files", alone != Hash() && Counts(Path.Combine(shared, "Ref.cs")) && Counts(Path.Combine(root, "games", "Directory.Build.props")));
+            Check("but not what a build left there", !Counts(Path.Combine(shared, "obj", "x.cs")));
+            File.WriteAllText(Path.Combine(kit, "kit.json"), "{ \"sources\": [\"kits/nowhere\"] }\n");
+            e = Thrown(() => Hash());
+            Check("a source that is not there is an error", e != null && e.Message == "kits/other/kit.json: no kits/nowhere", e?.Message);
+            File.WriteAllText(Path.Combine(adapter, "second.csproj"), "<Project />\n");
+            e = Thrown(() => Hash());
+            Check("two project files are one too many", e != null && e.Message.Contains("an adapter has one project file"), e?.Message);
+        }
+
+        static void Programs(string temp)
+        {
+            Section("the test programs");
+            var root = Path.Combine(temp, "programs");
+            foreach (var d in new[] { "tests", "tests-il2cpp", "tests-notes", "other" }) Directory.CreateDirectory(Path.Combine(root, d));
+            File.WriteAllText(Path.Combine(root, "tests", "Tests.csproj"), "<Project />\n");
+            File.WriteAllText(Path.Combine(root, "tests-il2cpp", "TestsIl2Cpp.csproj"), "<Project />\n");
+            File.WriteAllText(Path.Combine(root, "other", "Other.csproj"), "<Project />\n");
+            Same("every folder named tests... with a project file, and the DLL it builds", new[] { "tests/Tests.dll", "tests-il2cpp/TestsIl2Cpp.dll" },
+                Program.TestPrograms(root).Select(p => p.Name + "/" + p.Dll));
+            File.WriteAllText(Path.Combine(root, "tests", "More.csproj"), "<Project />\n");
+            var e = Thrown(() => Program.TestPrograms(root));
+            Check("one project file each", e != null && e.Message == "tests holds more than one project file", e?.Message);
         }
 
         static void Hashes(string temp)
@@ -169,6 +242,7 @@ namespace Kastrel.Connect.Build.Tests
 
             foreach (var (args, message) in new[]
             {
+                (new[] { "new", "kit-game", "A-B", "--kit", "melon" }, "no kit melon; there is none in kits/"),
                 (new[] { "new", "My Game", "A-B" }, "community must look like lethal-company"),
                 (new[] { "new", "other", "nodash" }, "mod must be Namespace-Name"),
                 (new[] { "new", "my-game", "A-B" }, "exists already"),
@@ -180,6 +254,64 @@ namespace Kastrel.Connect.Build.Tests
                 text = Output(() => Run(args), out code);
                 Check(string.Join(" ", args) + ": " + message, code == 2 && text.Contains(message), text);
             }
+        }
+
+        static void KitScaffold(string temp)
+        {
+            Section("a new game of another kit");
+            var root = Path.Combine(temp, "new");
+            foreach (var kit in new[] { "melon", "plain" })
+            {
+                var skeleton = Path.Combine(root, "kits", kit, "skeleton");
+                Directory.CreateDirectory(Path.Combine(skeleton, "tests"));
+                File.WriteAllText(Path.Combine(skeleton, "Adapter.cs"), "// {{mod}} as {{name}}\r\nnamespace {{namespace}} {}\r\n");
+                File.WriteAllText(Path.Combine(skeleton, "tests", "Tests.cs"), "static class {{suite}} { /* {{community}} */ }\n");
+                File.WriteAllText(Path.Combine(skeleton, "tests", "notes.txt"), "not a source");
+            }
+            Directory.CreateDirectory(Path.Combine(root, "kits", "shared"));
+            File.WriteAllText(Path.Combine(root, "kits", "melon", "kit.json"), "{ \"tests\": \"tests-melon\" }");
+            Environment.CurrentDirectory = root;
+
+            var text = Output(() => Run("new", "kit-game", "Some_Author-Some_Mod", "--kit", "nope"), out var code);
+            Check("a kit that is not there, with those that are", code == 2 && text.Contains("no kit nope; there are melon, plain"), text);
+            text = Output(() => Run("new", "kit-game", "Some_Author-Some_Mod", "--kit", "melon"), out code);
+            Same("new --kit makes it", 0, code);
+            var adapter = Path.Combine(root, "games", "kit-game", "adapter");
+            Same("the project file is named after the kit, beside the build file that takes the kit's", new[] { "Adapter.cs", "Directory.Build.props", "adapter.json", "melon.csproj" },
+                Directory.GetFiles(adapter).Select(f => Path.GetFileName(f)).OrderBy(f => f, StringComparer.Ordinal));
+            Check("which it finds by the project's name", File.ReadAllText(Path.Combine(adapter, "Directory.Build.props")).Contains("..\\..\\..\\kits\\$(MSBuildProjectName)\\Adapter.props"));
+            Same("the kit's skeleton, filled in", "// Some_Author-Some_Mod as Some_Mod_Autoconnect\nnamespace Kastrel.Connect.Some_Mod {}\n", File.ReadAllText(Path.Combine(adapter, "Adapter.cs")));
+            Same("the same manifest and adapter.json as any game", "Some_Mod_Autoconnect|True",
+                (string)Json(Path.Combine(adapter, "adapter.json"))["name"] + "|" + (bool)Json(Path.Combine(root, "games", "kit-game", "manifest.json"))["untested"]);
+            var tests = Path.Combine(root, "tests-melon", "kit-game");
+            Check("its tests go to the kit's test program", Directory.GetFiles(tests).Length == 1 && File.ReadAllText(Path.Combine(tests, "Tests.cs")) == "static class KitGame { /* kit-game */ }\n"
+                && text.Contains("the kit melon and tests-melon/kit-game"), text);
+            File.WriteAllText(Path.Combine(root, "kits", "plain", "skeleton", "adapter.json"), "{ \"name\": \"{{name}}\", \"dependencies\": [\"TODO\"] }\r\n");
+            Run("new", "plain-game", "A-B", "--kit", "plain");
+            Check("or to tests/ when the kit names none", File.Exists(Path.Combine(root, "tests", "plain-game", "Tests.cs")));
+            Same("a kit whose adapters list more brings its own adapter.json", "{ \"name\": \"B_Autoconnect\", \"dependencies\": [\"TODO\"] }\n",
+                File.ReadAllText(Path.Combine(root, "games", "plain-game", "adapter", "adapter.json")));
+
+            // kits that differ in what they are built for share a skeleton
+            foreach (var (kit, json) in new[] { ("melon-old", "{ \"skeleton\": \"kits/melon\", \"tests\": \"tests-melon\" }"), ("bepinex-old", "{ \"skeleton\": \"kit\" }"), ("lost", "{ \"skeleton\": \"kits/nowhere\" }") })
+            {
+                Directory.CreateDirectory(Path.Combine(root, "kits", kit));
+                File.WriteAllText(Path.Combine(root, "kits", kit, "kit.json"), json);
+            }
+            text = Output(() => Run("new", "old-game", "A-B", "--kit", "lost"), out code);
+            Check("a kit whose shared skeleton is not there is none", code == 2 && text.Contains("no kit lost; there are bepinex-old, melon, melon-old, plain"), text);
+            Run("new", "old-game", "A-B", "--kit", "melon-old");
+            adapter = Path.Combine(root, "games", "old-game", "adapter");
+            Check("the skeleton of the kit it names, under its own name and in its own test program",
+                File.ReadAllText(Path.Combine(adapter, "Adapter.cs")) == "// A-B as B_Autoconnect\nnamespace Kastrel.Connect.B {}\n" && File.Exists(Path.Combine(adapter, "melon-old.csproj"))
+                && File.Exists(Path.Combine(root, "tests-melon", "old-game", "Tests.cs")));
+            text = Output(() => Run("new", "older-game", "A-B", "--kit", "bepinex-old"), out code);
+            adapter = Path.Combine(root, "games", "older-game", "adapter");
+            Same("the BepInEx 5 skeleton for a kit that names its folder, with the kit's project and build file", new[] { "Adapter.cs", "Directory.Build.props", "adapter.json", "bepinex-old.csproj" },
+                Directory.GetFiles(adapter).Select(f => Path.GetFileName(f)).OrderBy(f => f, StringComparer.Ordinal));
+            Check("which is the one of a game without a kit", File.ReadAllText(Path.Combine(adapter, "Adapter.cs")) == File.ReadAllText(Path.Combine(root, "games", "my-game", "adapter", "Adapter.cs")).Replace("Some_Author-Some_Mod", "A-B").Replace("Kastrel.Connect.Some_Mod", "Kastrel.Connect.B")
+                && File.ReadAllText(Path.Combine(root, "tests", "older-game", "Tests.cs")).Contains("static class OlderGame")
+                && text.Contains("an adapter skeleton of the kit bepinex-old and tests/older-game"), text);
         }
     }
 }

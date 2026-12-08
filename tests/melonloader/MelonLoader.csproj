@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A stand-in for MelonLoader.dll, only for the tests. The real one logs through MelonLoader's
+    native bootstrap and fails outside the game. This one has the few types the adapters and the
+    mods' stand-ins use, with MelonLoader's own names; its logger keeps what was written. The tests
+    compare every public type and member here with the real MelonLoader (Program.cs, MelonCheck).
+    Its version is the newest 0.7 one, so it satisfies adapters and mods built against any 0.7.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>MelonLoader</AssemblyName>
+    <RootNamespace>MelonLoader</RootNamespace>
+    <AssemblyVersion>0.7.3.0</AssemblyVersion>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- the Harmony the tests run with: MelonBase.HarmonyInstance is one -->
+    <PackageReference Include="HarmonyX" Version="2.16.1" />
+    <InternalsVisibleTo Include="Tests" />
+  </ItemGroup>
+</Project>

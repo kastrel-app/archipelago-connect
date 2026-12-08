@@ -1,0 +1,4 @@
+{
+  "sources": ["kits/shared"],
+  "tests": "tests-il2cpp"
+}

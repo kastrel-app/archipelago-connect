@@ -1,0 +1,4 @@
+{
+  "sources": ["kits/melonloader", "kits/shared"],
+  "skeleton": "kits/melonloader"
+}

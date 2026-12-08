@@ -12,6 +12,9 @@ namespace Kastrel.Connect.Build.Tests
     {
         static int failed;
 
+        /// <summary>Thunderstore itself, for what no stand-in can be: the loaders' assemblies that kit.json pins by sha256.</summary>
+        static string RealThunderstore;
+
         static int Main()
         {
             var temp = Path.Combine(Path.GetTempPath(), "kastrel-builder-checks-" + Guid.NewGuid().ToString("N"));
@@ -24,11 +27,18 @@ namespace Kastrel.Connect.Build.Tests
                 StandInComparison();
                 Members(temp);
                 Hashes(temp);
+                KitHashes(temp);
+                Programs(temp);
                 Scaffold(temp);
+                KitScaffold(temp);
+                GdScriptReading(temp);
+                KitPackaging(temp);
                 using (var store = new Thunderstore())
                 {
+                    RealThunderstore = Program.Thunderstore;
                     Program.Thunderstore = store.Url;
                     Downloads(temp, store);
+                    KitReference(temp, store);
                     Builds(temp, store);
                 }
             }
@@ -103,10 +113,11 @@ namespace Kastrel.Connect.Build.Tests
             }
         }
 
-        /// <summary>A copy of what a build reads: games, kit, lib, tests, the Builder's sources and the tools manifest.</summary>
+        /// <summary>A copy of what a build reads: games, the kits, lib, every test program, the Builder's sources and the tools manifest.</summary>
         static string CopyRepo(string to)
         {
-            foreach (var part in new[] { "games", "kit", "lib", "tests", Path.Combine("tools", "Builder"), ".config" })
+            var programs = Directory.GetDirectories(Repo, "tests*").Select(d => Path.GetFileName(d));
+            foreach (var part in new[] { "games", "kit", "kits", "lib", Path.Combine("tools", "Builder"), ".config" }.Concat(programs))
                 Copy(Path.Combine(Repo, part), Path.Combine(to, part));
             return to;
         }

@@ -1,0 +1,12 @@
+{
+  "Id": "Kastrel.{{name}}",
+  "AssemblyPath": "Kastrel.{{name}}.dll",
+  "Dependencies": "{{dependencies}}",
+  "Metadata": {
+    "Name": "Kastrel {{name}}",
+    "Author": "Kastrel",
+    "Version": "{{version}}",
+    "Description": "{{description}}",
+    "Homepage": "https://github.com/kastrel-app/archipelago-connect"
+  }
+}

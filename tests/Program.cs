@@ -22,7 +22,8 @@ namespace Kastrel.Connect.Tests
             foreach (var game in games) game.GetMethod("Run", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes).Invoke(null, null);
             StandInCheck();
             UnityCheck();
-            AdapterRun.Stop();
+            MelonCheck();
+            MelonRun.Stop();
             Console.WriteLine();
             Console.WriteLine(Failed == 0 ? "all checks passed" : Failed + " checks failed");
             return Failed == 0 ? 0 : 1;
@@ -83,6 +84,30 @@ namespace Kastrel.Connect.Tests
             Same("with Unity's members exactly", new string[0], Signatures.Mismatches(standIn, unity));
         }
 
+
+        /// <summary>
+        /// tests/melonloader stands in for MelonLoader: every type and member in it has to be
+        /// MelonLoader's own, exactly so, in the oldest 0.7 the adapters are built against and in
+        /// the newest, for Mono games (net35) and IL2CPP games (net6.0) alike.
+        /// </summary>
+        static void MelonCheck()
+        {
+            Section("the stand-in of MelonLoader");
+            var reals = typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Where(a => a.Key == "MelonLoader").Select(a => a.Value).ToList();
+            Same("compared with 0.7.0 and 0.7.3, net35 and net6.0", 4, reals.Count);
+            var standIn = Signatures.Read(new[] { typeof(MelonLoader.MelonMod).Assembly.Location }, publicOnly: true);
+            var types = standIn.Types.Values.Where(Signatures.IsStandIn).Select(t => t.Name).ToList();
+            Check("it has types", types.Count > 5, string.Join(", ", types));
+            foreach (var real in reals)
+            {
+                // e.g. 0.7.0/lib/net35
+                var name = string.Join("/", real.Split('/', '\\').Reverse().Skip(1).Take(3).Reverse());
+                Check("MelonLoader " + name + " is there to compare with", File.Exists(real), real);
+                var melon = Signatures.Read(new[] { real }, publicOnly: true);
+                Same("each type is one of MelonLoader " + name + "'s", new string[0], types.Where(t => !melon.Types.ContainsKey(t)));
+                Same("with its members exactly", new string[0], Signatures.Mismatches(standIn, melon));
+            }
+        }
         static Signatures Filter(Signatures all, string type)
         {
             var s = new Signatures();

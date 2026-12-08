@@ -1,0 +1,65 @@
+<Project>
+  <!--
+    MelonLoader in IL2CPP games, where MelonLoader runs .NET 6: the build file of the adapters whose
+    project file is melonloader.csproj. Name and version come from adapter.json. An adapter is a
+    MelonMod; it reaches the game and the mod by name only (kits/shared/Ref.cs) and waits with
+    kits/shared/Later.cs, driven from its OnUpdate.
+
+    Compiled against the oldest MelonLoader Kastrel installs (0.7.0, which brings HarmonyX 2.10.2),
+    so it loads on every 0.7 release. Nothing of MelonLoader or Harmony is copied: the game has them.
+  -->
+  <PropertyGroup>
+    <AdapterJsonFile>$(MSBuildProjectDirectory)\adapter.json</AdapterJsonFile>
+    <AdapterJson>$([System.IO.File]::ReadAllText('$(AdapterJsonFile)'))</AdapterJson>
+    <AdapterName>$([System.Text.RegularExpressions.Regex]::Match($(AdapterJson), '"name"\s*:\s*"([^"]+)"').Groups[1].Value)</AdapterName>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($(AdapterJson), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</Version>
+    <TargetFramework>net6.0</TargetFramework>
+
+    <AssemblyName>Kastrel.$(AdapterName)</AssemblyName>
+    <RootNamespace>Kastrel.Connect</RootNamespace>
+    <MelonName>Kastrel $(AdapterName.Replace('_', ' '))</MelonName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- .NET 6 is what MelonLoader runs, out of support or not -->
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\lib\KastrelConnect.cs" Link="Shared\KastrelConnect.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\shared\*.cs" Link="Shared\%(Filename).cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs" Link="Shared\%(Filename).cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LavaGang.MelonLoader" Version="0.7.0" IncludeAssets="compile" PrivateAssets="all" />
+    <PackageReference Include="HarmonyX" Version="2.10.2" IncludeAssets="compile" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- MyMelonInfo.Name and .Version for the adapter's [assembly: MelonInfo], like MyPluginInfo of BepInEx.PluginInfoProps -->
+  <Target Name="MyMelonInfo" BeforeTargets="BeforeCompile;CoreCompile" Inputs="$(MSBuildAllProjects);$(AdapterJsonFile)" Outputs="$(IntermediateOutputPath)MyMelonInfo.cs">
+    <PropertyGroup>
+      <MyMelonInfoFile>$(IntermediateOutputPath)MyMelonInfo.cs</MyMelonInfoFile>
+      <MyMelonInfoText><![CDATA[
+namespace $(RootNamespace)
+{
+    internal static class MyMelonInfo
+    {
+        public const string Name = "$(MelonName)"%3B
+        public const string Version = "$(Version)"%3B
+        public const string Author = "Kastrel"%3B
+    }
+}
+]]></MyMelonInfoText>
+    </PropertyGroup>
+    <ItemGroup>
+      <Compile Include="$(MyMelonInfoFile)" />
+      <FileWrites Include="$(MyMelonInfoFile)" />
+    </ItemGroup>
+    <WriteLinesToFile Lines="$(MyMelonInfoText)" File="$(MyMelonInfoFile)" WriteOnlyWhenDifferent="true" Overwrite="true" />
+  </Target>
+</Project>

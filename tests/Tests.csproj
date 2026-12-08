@@ -19,15 +19,23 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
+    <!-- where the real MelonLoader packages are downloaded to (PackageDownload below) -->
+    <RealMelonLoader>$(NuGetPackageRoot)lavagang.melonloader\</RealMelonLoader>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Remove="unity\**" />
-    <!-- every adapter, also the next one -->
+    <Compile Remove="melonloader\**" />
+    <!-- every adapter, also the next one; an adapter's project file is named after its kit -->
     <ProjectReference Include="..\games\*\adapter\Adapter.csproj" />
+    <ProjectReference Include="..\games\*\adapter\bepinex-net35.csproj" />
+    <ProjectReference Include="..\games\*\adapter\melonloader.csproj" />
+    <ProjectReference Include="..\games\*\adapter\melonloader-net35.csproj" />
     <!-- Unity, working (the adapters were built against the real one) -->
     <ProjectReference Include="unity\CoreModule\UnityEngine.CoreModule.csproj" />
     <ProjectReference Include="unity\Facade\UnityEngine.csproj" />
+    <!-- MelonLoader, working (the MelonLoader adapters were built against the real one) -->
+    <ProjectReference Include="melonloader\MelonLoader.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -37,12 +45,32 @@
     <PackageReference Include="HarmonyX" Version="2.16.1" />
     <!-- the real Unity, only to compare tests/unity with it -->
     <PackageReference Include="UnityEngine.Modules" Version="2022.3.62" ExcludeAssets="all" GeneratePathProperty="true" />
+    <!-- the real MelonLoader, only to compare tests/melonloader with it: the oldest 0.7, which the
+         MelonLoader adapters are built against, and the newest. Downloaded only: 0.7.3 depends on
+         packages that are not on nuget.org -->
+    <PackageDownload Include="LavaGang.MelonLoader" Version="[0.7.0];[0.7.3]" />
   </ItemGroup>
 
   <ItemGroup>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>UnityCoreModule</_Parameter1>
       <_Parameter2>$(PkgUnityEngine_Modules)\lib\netstandard2.0\UnityEngine.CoreModule.dll</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>MelonLoader</_Parameter1>
+      <_Parameter2>$(RealMelonLoader)0.7.0\lib\net35\MelonLoader.dll</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>MelonLoader</_Parameter1>
+      <_Parameter2>$(RealMelonLoader)0.7.0\lib\net6.0\MelonLoader.dll</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>MelonLoader</_Parameter1>
+      <_Parameter2>$(RealMelonLoader)0.7.3\lib\net35\MelonLoader.dll</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>MelonLoader</_Parameter1>
+      <_Parameter2>$(RealMelonLoader)0.7.3\lib\net6.0\MelonLoader.dll</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
 

@@ -45,8 +45,6 @@ sealed class Signatures
 
     static bool IsPublic(TypeAttributes a) => (a & TypeAttributes.VisibilityMask) is TypeAttributes.Public or TypeAttributes.NestedPublic;
 
-    public static Signatures ReadDir(string dir) => Read(Directory.EnumerateFiles(dir, "*.dll", SearchOption.AllDirectories));
-
     void Add(MetadataReader md, bool publicOnly)
     {
         var names = new Names(md);

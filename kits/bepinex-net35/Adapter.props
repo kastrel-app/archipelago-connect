@@ -1,0 +1,18 @@
+<Project>
+  <!--
+    BepInEx 5 in games on .NET Framework 3.5 (old Unity): the BepInEx 5 kit as it is, built for
+    net35 against the old Unity. That one is all in one UnityEngine.dll; an adapter built against
+    it also loads in newer games, whose UnityEngine.dll forwards to the modules.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)..\..\games\Directory.Build.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net35</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Remove="UnityEngine.Modules" />
+    <PackageReference Include="UnityEngine" Version="5.6.1" IncludeAssets="compile" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

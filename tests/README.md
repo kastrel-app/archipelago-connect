@@ -12,6 +12,14 @@
 - **Running an adapter** (`AdapterRun`): a new game. It writes the connection file Kastrel would write into the profile (the tests' own folder, where the adapter DLL is), or none, and calls the plugin's `Awake`. The patches it installs are real, so calling a stand-in's method runs the adapter's prefix or postfix. `World.Unity(obj, "Start")` calls a game method the way Unity does. `Patched` lists what the adapter patched.
 - **The kit and the connection file** (`Shared.cs`): every adapter carries its own copy of `kit/Kit.cs` and `lib/KastrelConnect.cs`, so each copy is tested in each adapter.
 
+## MelonLoader
+
+The adapters of the kits `melonloader` (IL2CPP games, .NET 6) and `melonloader-net35` (Mono games) run here too, on .NET 8 like the others.
+
+- **MelonLoader** (`tests/melonloader`): the real `MelonLoader.dll` logs through MelonLoader's native side and fails outside the game. In its place the tests have their own, with the few types the adapters and the mods' stand-ins use: `MelonMod` and its callbacks, `MelonLogger.Instance` (which keeps what was logged), the assembly attributes and `MelonPreferences_Entry<T>`. Every public type and member in it is compared on each run with the real one from NuGet, in 0.7.0 (what the adapters are built against) and 0.7.3 (the newest), `lib/net35` and `lib/net6.0` each.
+- **Running an adapter** (`MelonRun`, `tests/MelonHarness.cs`): a new game. It writes Kastrel's file (or none), makes the melon with its constructor, sets `LoggerInstance` and `HarmonyInstance` as MelonLoader does, then calls `OnEarlyInitializeMelon`, `OnInitializeMelon` and `OnLateInitializeMelon`. Given the stand-in of the mod's melon, it calls the mod's callback first each time, as MelonLoader does for a melon the adapter depends on. `Scene(name)` reports a scene to both, `Play(seconds)` lets time pass frame by frame on the adapter's own clock (`Later.Now`) and calls `OnUpdate`. `Log` and `Patched` work as in `AdapterRun`.
+- Not covered: whether the adapter's `MelonGame` and `MelonAdditionalDependencies` match the mod's. The build does not compare those either.
+
 ## Coverage
 
 The build counts the lines of each adapter (with its copy of kit and library) that the tests ran. Below 95 % for any adapter the build fails, just as when a test fails. To see it yourself:
@@ -23,6 +31,12 @@ dotnet coverlet build/tests/Tests.dll --target dotnet --targetargs build/tests/T
 ```
 
 What stays uncovered are branches the game never takes, such as a game method an adapter patches not existing at all.
+
+## The other test programs
+
+Loaders that cannot share one program with BepInEx 5 have their own, every folder named `tests...` with one project file: [`tests-il2cpp/`](../tests-il2cpp/README.md) for BepInEx 6 in IL2CPP games and [`tests-gdweave/`](../tests-gdweave/README.md) for GDWeave. A kit says which one its adapters are tested in (`"tests"` in its `kit.json`). The build runs each through coverlet with the same 95 % and reads the stand-ins of all of them, this one first.
+
+What all of them share is in `tests/shared/`, compiled here and linked by the others: `Checks`, `World`, `Proxy` (a Kastrel listening on a port) and `[FromGame]` in `Core.cs`, and in `Kit.cs` the checks of what every adapter carries along, whatever its kit (`KitChecks.Ref`, `Later` and `ConnectFile`).
 
 ## What only the game can test
 

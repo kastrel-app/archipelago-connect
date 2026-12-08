@@ -1,0 +1,4 @@
+{
+  "sources": ["kit", "games/Directory.Build.props"],
+  "skeleton": "kit"
+}

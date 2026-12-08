@@ -1,0 +1,16 @@
+<Project>
+  <!--
+    MelonLoader in Mono games: the MelonLoader kit as it is, built for net35. MelonLoader loads its
+    own net35 build in every Mono game, old Mono and MonoBleedingEdge alike, and a net35 adapter
+    loads in both.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)..\melonloader\Adapter.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net35</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

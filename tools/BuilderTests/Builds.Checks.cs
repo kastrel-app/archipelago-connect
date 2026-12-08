@@ -22,6 +22,9 @@ namespace Kastrel.Connect.Build.Tests
             Directory.CreateDirectory(Path.Combine(root, "lib"));
             File.WriteAllText(Path.Combine(root, "games", "lethal-company", "manifest.json"), "{ \"mod\": \"Test-Mod\" }");
             File.WriteAllText(Path.Combine(root, "games", "no-mod", "manifest.json"), "{ }");
+            Directory.CreateDirectory(Path.Combine(root, "games", "two-packages"));
+            File.WriteAllText(Path.Combine(root, "games", "two-packages", "manifest.json"), "{ \"mod\": \"Test-Mod\", \"checkAlso\": [\"Test-Core\"] }");
+            store.Packages["Test-Core"] = ("0.5.0", () => Thunderstore.Zip(typeof(Program).Assembly.Location));
             store.Packages["Test-Mod"] = ("1.2.3", () => Thunderstore.Zip(Self));
 
             using var http = new HttpClient();
@@ -42,6 +45,9 @@ namespace Kastrel.Connect.Build.Tests
             Check("and a type as the stand-in check sees it", code == 0 && text.Contains("Sample.Derived : Sample.Base") && text.Contains("  method System.Void M()"), text);
             text = Output(() => Run("describe", "lethal-company", "Sample.Old"), out code);
             Check("a type without members", code == 0 && text.Contains("Sample.Old : System.Object"), text);
+            text = Output(() => Run("describe", "two-packages", "Sample.Old", "Kastrel.Connect.Build.Signatures"), out code);
+            Check("a mod in two packages: the types of both", code == 0 && text.Contains("Test-Mod 1.2.4") && text.Contains("and Test-Core 0.5.0") && text.Contains("Kastrel.Connect.Build.Signatures : System.Object")
+                && Directory.Exists(Path.Combine(root, "refs", "two-packages+Test-Core", "Test-Core-0.5.0")) && Directory.Exists(Path.Combine(root, "refs", "two-packages", "Test-Mod-1.2.4")), text);
             foreach (var (args, message) in new[]
             {
                 (new[] { "describe", "lethal-company", "No.Type" }, "No.Type is not in Test-Mod 1.2.4"),
@@ -51,6 +57,28 @@ namespace Kastrel.Connect.Build.Tests
             {
                 text = Output(() => Run(args), out code);
                 Check(string.Join(" ", args) + ": " + message, code == 2 && text.Contains(message), text);
+            }
+        }
+
+        /// <summary>
+        /// A stand-in package of a game's mod: the test programs, whose stand-ins match by definition,
+        /// and what its adapters' entries describe and nothing more: the GDScript of "requires" in a
+        /// .pck, and each mod of "dependencies" where the kit's loader finds mods (kit.json "dependencies").
+        /// </summary>
+        static IEnumerable<(string, byte[])> Package(string root, string game, string[] tests)
+        {
+            foreach (var t in tests) yield return ("plugins/" + Path.GetFileName(t), File.ReadAllBytes(t));
+            foreach (var c in Json(Path.Combine(game, "manifest.json"))["companions"]?.AsArray() ?? new JsonArray())
+            {
+                if ((string)c["source"] != "kastrel") continue;
+                var dir = Path.Combine(game, (string)c["path"]);
+                var adapter = Json(Path.Combine(dir, "adapter.json"));
+                var scripts = Godot.Scripts(adapter["requires"]?.AsArray().Select(r => (string)r).Where(r => r.StartsWith("res://")) ?? Enumerable.Empty<string>());
+                if (scripts.Count > 0) yield return ((string)c["path"] + ".pck", Godot.Pack(scripts));
+                var kit = Program.KitOf(root, dir);
+                if (kit == null || Program.KitInfo(root, kit)["dependencies"] is not JsonObject d) continue;
+                foreach (var name in adapter["dependencies"]?.AsArray().Select(x => (string)x) ?? Enumerable.Empty<string>())
+                    yield return (((string)d["in"]).Replace("*", name), System.Text.Encoding.UTF8.GetBytes(new JsonObject { [(string)d["key"]] = name }.ToJsonString()));
             }
         }
 
@@ -88,14 +116,30 @@ namespace Kastrel.Connect.Build.Tests
 
             Section("a whole build of this repository");
             var root = CopyRepo(Path.Combine(temp, "full"));
-            var tests = Path.Combine(root, "build", "tests", "Tests.dll");
+            // every test program's DLL, once the build made them
+            string[] tests() { return Program.TestPrograms(root).Select(p => Path.Combine(root, "build", p.Name, p.Dll)).ToArray(); }
             var mods = new Dictionary<string, string>();
+            var also = new List<string>();
             foreach (var game in Directory.GetDirectories(Path.Combine(root, "games")))
             {
-                var mod = (string)Json(Path.Combine(game, "manifest.json"))["mod"];
+                var manifest = Json(Path.Combine(game, "manifest.json"));
+                var mod = (string)manifest["mod"];
                 mods[Path.GetFileName(game)] = mod;
                 // the stand-ins themselves stand in for the mods: they match by definition
-                store.Packages[mod] = ("9.9." + mods.Count, () => Thunderstore.Zip(tests));
+                store.Packages[mod] = ("9.9." + mods.Count, () => Thunderstore.Zip(Package(root, game, tests())));
+                // a mod spread over more packages: the same for each of them
+                foreach (var more in manifest["checkAlso"]?.AsArray().Select(x => (string)x) ?? Enumerable.Empty<string>())
+                {
+                    also.Add(more);
+                    store.Packages[more] = ("9.8." + mods.Count, () => Thunderstore.Zip(Package(root, game, tests())));
+                }
+            }
+            // the loaders' assemblies the kits are built against: the real ones, as no stand-in has the sha256 kit.json pins
+            using (var http = new HttpClient())
+            {
+                Program.Thunderstore = RealThunderstore;
+                try { foreach (var kit in Program.Kits(root)) Program.FetchReference(http, root, kit).GetAwaiter().GetResult(); }
+                finally { Program.Thunderstore = store.Url; }
             }
             Environment.CurrentDirectory = root;
             text = Output(() => Run("build", "--base-url", BaseUrl + "/"), out code);
@@ -110,14 +154,30 @@ namespace Kastrel.Connect.Build.Tests
                 var adapter = Json(Path.Combine(root, "games", community, "adapter", "adapter.json"));
                 var entry = index["games"][community];
                 Check(community + ": the game as its manifest says", (string)entry["archipelagoGame"] == (string)manifest["archipelagoGame"] && (string)entry["mod"] == mod
-                    && (bool)entry["hostOnly"] == ((bool?)manifest["hostOnly"] ?? false) && (string)entry["modVersion"] == store.Packages[mod].Version);
-                var c = entry["companions"][0];
+                    && (bool)entry["hostOnly"] == ((bool?)manifest["hostOnly"] ?? false) && (bool?)entry["untested"] == (bool?)manifest["untested"] && (string)entry["modVersion"] == store.Packages[mod].Version);
+                // beside it there may be packages from Thunderstore, such as a loader the mod does not name
+                var c = entry["companions"].AsArray().Single(x => (string)x["source"] == "kastrel");
+                Same(community + ": every companion of the manifest", manifest["companions"].AsArray().Select(x => (string)x["source"] + " " + (string)x["package"]),
+                    entry["companions"].AsArray().Select(x => (string)x["source"] + " " + (string)x["package"]));
                 var name = "Kastrel-" + (string)adapter["name"];
                 var file = name + "-" + (string)adapter["version"] + ".zip";
                 Check(community + ": its adapter, packed", (string)c["source"] == "kastrel" && (string)c["name"] == name && (string)c["version"] == (string)adapter["version"]
                     && (string)c["url"] == BaseUrl + "/" + file && (string)c["sha256"] == Sha(Path.Combine(dist, file)) && ((string)c["sourceHash"]).Length == 64, c.ToJsonString());
                 using var zip = ZipFile.OpenRead(Path.Combine(dist, file));
-                Same(community + ": what the package holds", new[] { "manifest.json", "README.md", "icon.png", "Kastrel." + (string)adapter["name"] + ".dll" }, zip.Entries.Select(e => e.FullName));
+                // where the kit's loader looks for the DLL, with the files it needs beside it (kit.json "zip")
+                var kit = Program.KitOf(root, Path.Combine(root, "games", community, "adapter"));
+                var layout = kit == null ? null : Program.KitInfo(root, kit)["zip"];
+                var folder = layout == null ? "" : Program.Fill((string)layout["folder"], adapter, (string)adapter["version"]) + "/";
+                var templates = layout?["templates"]?.AsArray().Select(t => folder + (string)t) ?? Enumerable.Empty<string>();
+                Same(community + ": what the package holds", new[] { "manifest.json", "README.md", "icon.png", folder + "Kastrel." + (string)adapter["name"] + ".dll" }.Concat(templates),
+                    zip.Entries.Select(e => e.FullName));
+                foreach (var t in templates)
+                {
+                    using var template = new StreamReader(zip.GetEntry(t).Open());
+                    var expected = Program.Fill(JsonNode.Parse(File.ReadAllText(Path.Combine(root, "kits", kit, Path.GetFileName(t)))), adapter, (string)adapter["version"]);
+                    var got = template.ReadToEnd();
+                    Check(community + ": " + t + ", filled from adapter.json", !got.Contains("{{") && expected.ToJsonString() == JsonNode.Parse(got).ToJsonString(), got);
+                }
                 using var reader = new StreamReader(zip.GetEntry("manifest.json").Open());
                 var ts = JsonNode.Parse(reader.ReadToEnd());
                 Check(community + ": a Thunderstore manifest", (string)ts["name"] == (string)adapter["name"] && (string)ts["version_number"] == (string)adapter["version"]
@@ -134,7 +194,7 @@ namespace Kastrel.Connect.Build.Tests
             store.Packages.Remove(repoMod);
             // a new version that is no longer like the stand-ins (it has a RepoAP.Plugin of its own and nothing of APLC);
             // the other games' mods too, or their packages (the stand-ins, every game's) would still hold APLC's types
-            foreach (var mod in mods.Values.Where(m => m != repoMod)) store.Packages[mod] = ("10.0.0", () => Thunderstore.Zip(Self));
+            foreach (var mod in mods.Values.Concat(also).Where(m => m != repoMod)) store.Packages[mod] = ("10.0.0", () => Thunderstore.Zip(Self));
             text = Output(() => Run("build", "--published", publishedFile, "--bump", "--base-url", BaseUrl), out code);
             Same("fails", 1, code);
             index = Json(Path.Combine(dist, "index.json"));
@@ -148,12 +208,12 @@ namespace Kastrel.Connect.Build.Tests
         static void Adapters(string root, Thunderstore store, Dictionary<string, JsonObject> published)
         {
             Section("an adapter against what is published");
-            var standIns = Signatures.Read(new[] { Path.Combine(root, "build", "tests", "Tests.dll") });
+            var standIns = Signatures.Read(Program.TestPrograms(root).Select(p => Path.Combine(root, "build", p.Name, p.Dll)));
             var modDir = Directory.GetDirectories(Path.Combine(root, "refs", "repo")).Single();
             var adapter = Path.Combine(root, "games", "repo", "adapter");
             var dist = Path.Combine(root, "dist-checks");
             Directory.CreateDirectory(dist);
-            JsonObject Build(string dir = null) { return Program.BuildAdapter(root, dir ?? adapter, "repo", modDir, "9.9.9", published, BaseUrl, dist, standIns).Entry; }
+            JsonObject Build(string dir = null) { return Program.BuildAdapter(root, dir ?? adapter, "repo", new[] { modDir }, "9.9.9", published, BaseUrl, dist, standIns).Entry; }
             Exception Fails(string dir = null) { return Thrown(() => Build(dir)); }
             var json = Path.Combine(adapter, "adapter.json");
             var source = Path.Combine(adapter, "Adapter.cs");
@@ -215,7 +275,7 @@ namespace Kastrel.Connect.Build.Tests
             var selfMod = Path.Combine(root, "self-mod");
             Directory.CreateDirectory(selfMod);
             File.Copy(Self, Path.Combine(selfMod, "Mod.dll"), true);
-            e = Thrown(() => Program.BuildAdapter(root, other, "repo", selfMod, "1.0.0", published, BaseUrl, dist, standIns));
+            e = Thrown(() => Program.BuildAdapter(root, other, "repo", new[] { selfMod }, "1.0.0", published, BaseUrl, dist, standIns));
             Check("a name no stand-in has: nothing tests it", e != null && e.Message == "no stand-in in tests/ for Sample.Derived::M", e?.Message);
             Requires("");
             entry = Build(other);
@@ -228,7 +288,7 @@ namespace Kastrel.Connect.Build.Tests
         static void Games(string root, string temp, Thunderstore store, Dictionary<string, JsonObject> published)
         {
             Section("a game's manifest");
-            var standIns = Signatures.Read(new[] { Path.Combine(root, "build", "tests", "Tests.dll") });
+            var standIns = Signatures.Read(Program.TestPrograms(root).Select(p => Path.Combine(root, "build", p.Name, p.Dll)));
             var dist = Path.Combine(root, "dist-games");
             Directory.CreateDirectory(dist);
             store.Packages["Plain-Mod"] = ("1.0.0", () => Thunderstore.Zip(typeof(Program).Assembly.Location));
@@ -255,11 +315,16 @@ namespace Kastrel.Connect.Build.Tests
                 ("f", "{ \"archipelagoGame\": \"G\", \"mod\": \"Plain-Mod\", \"companions\": [ { \"source\": \"thunderstore\", \"package\": \"x\" } ] }", "companion package must be Namespace-Name"),
                 ("g", "{ \"archipelagoGame\": \"G\", \"mod\": \"Plain-Mod\", \"companions\": [ { \"source\": \"kastrel\" } ] }", "companion without path"),
                 ("h", "{ \"archipelagoGame\": \"G\", \"mod\": \"Plain-Mod\", \"companions\": [ { \"source\": \"elsewhere\" } ] }", "companion source must be kastrel or thunderstore"),
+                ("k", "{ \"archipelagoGame\": \"G\", \"mod\": \"Plain-Mod\", \"checkAlso\": [ \"nodash\" ] }", "manifest.json: checkAlso must list packages as Namespace-Name"),
+                // the second package of the mod is compared with the stand-ins like the first
+                ("l", "{ \"archipelagoGame\": \"G\", \"mod\": \"Plain-Mod\", \"checkAlso\": [ \"Wrong-Repo\" ] }", "is no longer like the stand-ins in tests/"),
             })
             {
                 var e = Fails(community, manifest);
                 Check(message, e != null && e.Message.Contains(message), e?.Message);
             }
+            Check("a mod in two packages that are both like the stand-ins", (string)Game("m", "{ \"archipelagoGame\": \"G\", \"mod\": \"Plain-Mod\", \"checkAlso\": [ \"Plain-Mod\" ] }")["modVersion"] == "1.0.0"
+                && Directory.Exists(Path.Combine(root, "refs", "m+Plain-Mod")));
             Check("a mod Thunderstore does not have", Fails("i", "{ \"archipelagoGame\": \"G\", \"mod\": \"No-Such\" }") is HttpRequestException);
 
             // an adapter that cannot be built keeps its published version; one never published is left out

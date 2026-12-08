@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs every adapter of the kit bepinex-il2cpp outside the game: its own compiled code, against
+    stand-ins for the Archipelago mods and the game (tests-il2cpp/<community>/), with the real
+    BepInEx 6 and the real Harmony. A program of its own because BepInEx 6 has the same package
+    and type names as the BepInEx 5 in tests/. See tests-il2cpp/README.md.
+
+    This folder is outside games/ on purpose: nothing here counts towards an adapter's source
+    hash, so changing a test never publishes a new adapter version.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>TestsIl2Cpp</AssemblyName>
+    <RootNamespace>Kastrel.Connect.Tests</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
+    <BepInExVersion>6.0.0-be.665</BepInExVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- every adapter of the kit, also the next one -->
+    <ProjectReference Include="..\games\*\adapter\bepinex-il2cpp.csproj" />
+  </ItemGroup>
+
+  <!--
+    What the adapters run on in the game, the oldest build in use as they are compiled against.
+    Downloaded and referenced directly, as the kit does: BepInEx.Unity.IL2CPP as a package pulls in
+    Cpp2IL, which is on no feed this build uses. Copied next to the tests, with what they need at
+    run time beyond the downloads as packages from nuget.org.
+  -->
+  <ItemGroup>
+    <PackageDownload Include="BepInEx.Unity.IL2CPP" Version="[$(BepInExVersion)]" />
+    <PackageDownload Include="BepInEx.Core" Version="[$(BepInExVersion)]" />
+    <PackageDownload Include="Il2CppInterop.Runtime" Version="[1.4.1]" />
+    <Reference Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))bepinex.unity.il2cpp/$(BepInExVersion)/lib/net6.0/BepInEx.Unity.IL2CPP.dll" />
+    <Reference Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))bepinex.core/$(BepInExVersion)/lib/netstandard2.0/BepInEx.Core.dll" />
+    <Reference Include="$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))il2cppinterop.runtime/1.4.1/lib/net6.0/Il2CppInterop.Runtime.dll" />
+    <!-- the Harmony of BepInEx 6 (2.10) does not run on .NET 8; a newer HarmonyX does, with the same API -->
+    <PackageReference Include="HarmonyX" Version="2.16.1" />
+    <!-- BepInEx.Core's BepInPlugin keeps its version as one of these -->
+    <PackageReference Include="SemanticVersioning" Version="2.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- what every test program has: checks, World, Proxy, [FromGame] and the checks of what each adapter carries -->
+    <Compile Include="..\tests\shared\*.cs" Link="shared\%(Filename).cs" />
+    <!-- the stand-in check, to read this program's stand-ins the way the build does -->
+    <Compile Include="..\tools\Builder\Signatures.cs" Link="Builder\Signatures.cs" />
+  </ItemGroup>
+</Project>

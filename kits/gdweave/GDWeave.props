@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    GDWeave.dll, which is on no package feed. The Builder downloads it from Thunderstore as
+    kit.json "reference" says, into refs/_kits/gdweave/, and passes it as GDWeaveDll; without that
+    property the one it downloaded before is used. Every build checks it against the sha256 pinned
+    in kit.json before anything reads it. Imported by Adapter.props and by tests-gdweave.
+  -->
+  <PropertyGroup>
+    <GDWeaveDll Condition="'$(GDWeaveDll)' == ''">$(MSBuildThisFileDirectory)..\..\refs\_kits\gdweave\GDWeave.dll</GDWeaveDll>
+    <GDWeaveSha256>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)kit.json')), '"sha256"\s*:\s*"([0-9a-f]+)"').Groups[1].Value)</GDWeaveSha256>
+  </PropertyGroup>
+
+  <Target Name="CheckGDWeave" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(GDWeaveDll)')" Text="No GDWeave.dll at $(GDWeaveDll). dotnet run --project tools/Builder -- build downloads it." />
+    <GetFileHash Files="$(GDWeaveDll)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="GDWeaveHash" />
+    </GetFileHash>
+    <Error Condition="'$(GDWeaveHash.ToLowerInvariant())' != '$(GDWeaveSha256)'" Text="$(GDWeaveDll) is not the GDWeave.dll pinned in kits/gdweave/kit.json (its sha256 is $(GDWeaveHash))." />
+  </Target>
+</Project>

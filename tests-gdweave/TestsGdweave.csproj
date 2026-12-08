@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs every adapter of the GDWeave kit (kits/gdweave) outside the game: its own compiled code,
+    started like GDWeave starts a mod, with the real GDWeave.dll parsing, changing and writing the
+    mod's script the way it does in the game. What the tests feed an adapter is built from the
+    "res://" entries of its adapter.json, which the build finds in the newest version of the mod.
+    See tests/README.md for the rest, which holds here too.
+  -->
+  <Import Project="..\kits\gdweave\GDWeave.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>TestsGdweave</AssemblyName>
+    <RootNamespace>Kastrel.Connect.Tests</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- tests/shared/Core.cs: World.Broken and World.Static are for stand-ins of .NET mods, which this program has none of -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- every adapter of the kit, also the next one -->
+    <ProjectReference Include="..\games\*\adapter\gdweave.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- what the adapters run on in the game: the pinned GDWeave.dll (checked by GDWeave.props) and the Serilog it brings -->
+    <Reference Include="GDWeave" HintPath="$(GDWeaveDll)" Private="true" />
+    <PackageReference Include="Serilog" Version="4.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\tests\shared\*.cs" Link="Shared\%(Filename).cs" />
+    <!-- the build's reader of compiled GDScript, which turns the entries into scripts here and reads what GDWeave wrote -->
+    <Compile Include="..\tools\Builder\GdScript.cs" Link="Builder\GdScript.cs" />
+  </ItemGroup>
+</Project>

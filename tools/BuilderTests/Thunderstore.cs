@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -47,8 +48,15 @@ namespace Kastrel.Connect.Build.Tests
         {
             var path = c.Request.Url.AbsolutePath;
             var api = Regex.Match(path, "^/api/experimental/package/([^/]+)/([^/]+)/$");
+            var versioned = Regex.Match(path, "^/api/experimental/package/([^/]+)/([^/]+)/([^/]+)/$");
             var download = Regex.Match(path, "^/download/(.+)$");
-            if (api.Success && Packages.TryGetValue(api.Groups[1].Value + "-" + api.Groups[2].Value, out var p))
+            // a version asked for by number: the stand-in has only the newest one
+            if (versioned.Success && Packages.TryGetValue(versioned.Groups[1].Value + "-" + versioned.Groups[2].Value, out var p) && p.Version == versioned.Groups[3].Value)
+            {
+                var json = "{\"version_number\":\"" + p.Version + "\",\"download_url\":\"" + Url + "download/" + versioned.Groups[1].Value + "-" + versioned.Groups[2].Value + "\"}";
+                Send(c, Encoding.UTF8.GetBytes(json));
+            }
+            else if (api.Success && Packages.TryGetValue(api.Groups[1].Value + "-" + api.Groups[2].Value, out p))
             {
                 var json = "{\"latest\":{\"version_number\":\"" + p.Version + "\",\"download_url\":\"" + Url + "download/" + api.Groups[1].Value + "-" + api.Groups[2].Value + "\"}}";
                 Send(c, Encoding.UTF8.GetBytes(json));
@@ -73,9 +81,16 @@ namespace Kastrel.Connect.Build.Tests
         /// <summary>A package zip holding these files.</summary>
         public static byte[] Zip(params string[] files)
         {
+            return Zip(files.Select(f => ("plugins/" + Path.GetFileName(f), File.ReadAllBytes(f))));
+        }
+
+        /// <summary>A package zip holding these entries, by their path in it.</summary>
+        public static byte[] Zip(IEnumerable<(string Name, byte[] Data)> entries)
+        {
             var ms = new MemoryStream();
             using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
-                foreach (var f in files) zip.CreateEntryFromFile(f, "plugins/" + Path.GetFileName(f));
+                foreach (var (name, data) in entries)
+                    using (var s = zip.CreateEntry(name).Open()) s.Write(data, 0, data.Length);
             return ms.ToArray();
         }
 
