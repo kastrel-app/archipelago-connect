@@ -101,7 +101,8 @@ namespace Kastrel.Connect.Tests
             foreach (var real in reals)
             {
                 // e.g. 0.7.0/lib/net35
-                var name = string.Join("/", real.Split('/', '\\').Reverse().Skip(1).Take(3).Reverse());
+                var parts = real.Split('/', '\\');
+                var name = string.Join("/", parts.Skip(parts.Length - 4).Take(3));
                 Check("MelonLoader " + name + " is there to compare with", File.Exists(real), real);
                 var melon = Signatures.Read(new[] { real }, publicOnly: true);
                 Same("each type is one of MelonLoader " + name + "'s", new string[0], types.Where(t => !melon.Types.ContainsKey(t)));
